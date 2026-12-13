@@ -1,0 +1,474 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized platform administrator record mapped by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "editor"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt"]
+    },
+    "Drama": {
+      "title": "Drama",
+      "description": "Short drama series metadata, artwork URLs, category, and publication state.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "titleBn": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2500
+        },
+        "descriptionBn": {
+          "type": "string",
+          "maxLength": 2500
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "posterUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "coverUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "releaseYear": {
+          "type": "integer"
+        },
+        "releaseInfo": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "totalEpisodes": {
+          "type": "integer"
+        },
+        "isTrending": {
+          "type": "boolean"
+        },
+        "isFeatured": {
+          "type": "boolean"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "slug",
+        "description",
+        "category",
+        "posterUrl",
+        "coverUrl",
+        "releaseYear",
+        "totalEpisodes",
+        "isTrending",
+        "isFeatured",
+        "isPublished",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Episode": {
+      "title": "Episode",
+      "description": "Individual episode linked to a drama with YouTube Unlisted embed URL and lock configuration.",
+      "type": "object",
+      "properties": {
+        "dramaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dramaTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "dramaPosterUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "episodeNumber": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "titleBn": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "youtubeUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "durationSeconds": {
+          "type": "integer"
+        },
+        "isFree": {
+          "type": "boolean"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "adCampaignId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "dramaId",
+        "dramaTitle",
+        "episodeNumber",
+        "title",
+        "youtubeUrl",
+        "durationSeconds",
+        "isFree",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdCampaign": {
+      "title": "AdCampaign",
+      "description": "Rewarded advertisement campaign configuration and provider metadata.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "campaignIdentifier": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "destinationUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "rewardDurationSeconds": {
+          "type": "integer"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "provider",
+        "campaignIdentifier",
+        "destinationUrl",
+        "rewardDurationSeconds",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Publicly safe viewer preferences without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["en", "bn"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII record for authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "UnlockRecord": {
+      "title": "UnlockRecord",
+      "description": "Server-verified episode unlock record bound to a viewer and episode.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dramaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "episodeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "campaignId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "tokenJti": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "verifiedProvider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "unlockedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "dramaId",
+        "episodeId",
+        "tokenJti",
+        "verifiedProvider",
+        "unlockedAt"
+      ]
+    },
+    "WebsiteSettings": {
+      "title": "WebsiteSettings",
+      "description": "Global platform configuration for branding, featured drama, categories, and SEO.",
+      "type": "object",
+      "properties": {
+        "siteName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "siteNameBn": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "logoUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "featuredDramaId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "categories": {
+          "type": "array"
+        },
+        "seoTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "seoDescription": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "defaultLanguage": {
+          "type": "string",
+          "enum": ["en", "bn"]
+        },
+        "unlockPolicy": {
+          "type": "string",
+          "enum": ["account_persistent", "session_only"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "siteName",
+        "categories",
+        "defaultLanguage",
+        "unlockPolicy",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/AdminUser"
+      },
+      "description": "Administrator role registry keyed by Firebase Auth UID."
+    },
+    "/dramas/{dramaId}": {
+      "schema": {
+        "$ref": "#/entities/Drama"
+      },
+      "description": "Short drama series catalog."
+    },
+    "/episodes/{episodeId}": {
+      "schema": {
+        "$ref": "#/entities/Episode"
+      },
+      "description": "Episodes belonging to short dramas, ordered chronologically by episodeNumber."
+    },
+    "/adCampaigns/{campaignId}": {
+      "schema": {
+        "$ref": "#/entities/AdCampaign"
+      },
+      "description": "Rewarded advertisement campaign definitions."
+    },
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "User non-PII profile and language preferences."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": {
+        "$ref": "#/entities/UserPrivateInfo"
+      },
+      "description": "Isolated PII storage for authenticated users."
+    },
+    "/unlockRecords/{recordId}": {
+      "schema": {
+        "$ref": "#/entities/UnlockRecord"
+      },
+      "description": "Verified episode unlock records keyed as {userId}_{episodeId}."
+    },
+    "/websiteSettings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/WebsiteSettings"
+      },
+      "description": "Platform-wide configuration document (global)."
+    }
+  }
+}

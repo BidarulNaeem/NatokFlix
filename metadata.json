@@ -1,0 +1,8 @@
+{
+  "name": "NatokFlix — Short Drama Streaming",
+  "description": "Mobile-first Bengali and English short drama streaming platform with episode locking, server-verified rewarded ad unlocks, and an admin management studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

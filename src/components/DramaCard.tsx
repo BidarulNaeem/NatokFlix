@@ -1,0 +1,62 @@
+import { useState } from 'react';
+import { Film, Play } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { useApp } from '../contexts/AppContext';
+import { t } from '../lib/i18n';
+import type { Drama } from '../types/drama';
+
+export function DramaCard({ drama }: { drama: Drama }) {
+  const { language } = useApp();
+  const [imgError, setImgError] = useState(false);
+
+  const displayTitle =
+    language === 'bn' && drama.titleBn ? drama.titleBn : drama.title;
+
+  return (
+    <Link
+      to={`/drama/${drama.id}`}
+      className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 rounded-xl"
+    >
+      <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl bg-[#141418] border border-white/10">
+        {!imgError && drama.posterUrl ? (
+          <img
+            src={drama.posterUrl}
+            alt={displayTitle}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setImgError(true)}
+            className="h-full w-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+          />
+        ) : (
+          <div className="h-full w-full flex flex-col items-center justify-center gap-3 p-4 bg-gradient-to-br from-zinc-900 via-[#141418] to-zinc-950 text-center">
+            <Film className="w-8 h-8 text-zinc-600" />
+            <span className="text-xs font-medium text-zinc-400 line-clamp-2">
+              {displayTitle}
+            </span>
+          </div>
+        )}
+
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent opacity-80 group-hover:opacity-95 transition-opacity duration-200" />
+
+        <div className="absolute bottom-3 right-3 h-10 w-10 rounded-full bg-rose-600 text-white flex items-center justify-center opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 shadow-lg">
+          <Play className="w-4 h-4 fill-current ml-0.5" />
+        </div>
+      </div>
+
+      <div className="mt-2.5 space-y-1">
+        <h3 className="text-sm sm:text-base font-semibold text-zinc-100 group-hover:text-white truncate">
+          {displayTitle}
+        </h3>
+        <p className="text-xs text-zinc-400 flex items-center gap-1.5 truncate tabular-nums">
+          <span className="truncate">{drama.category}</span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {drama.totalEpisodes} {t(language, 'episodesLabel')}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>{drama.releaseYear}</span>
+        </p>
+      </div>
+    </Link>
+  );
+}
