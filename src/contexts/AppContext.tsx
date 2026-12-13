@@ -197,16 +197,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         body: JSON.stringify({ username: username.trim(), password }),
       });
 
-      const data = (await response.json().catch(() => ({}))) as {
+      const rawText = await response.text();
+      let data: {
         authenticated?: boolean;
         username?: string;
         role?: string;
         expiresAt?: number;
         error?: string;
-      };
+      } = {};
+      try {
+        data = rawText ? (JSON.parse(rawText) as typeof data) : {};
+      } catch {
+        data = {};
+      }
 
       if (!response.ok || !data.authenticated || !data.username) {
         setAdminUser(null);
+        if (response.status >= 500) {
+          throw new Error(
+            data.error ||
+              `Authentication service error (HTTP ${response.status}). Check Vercel function logs and environment variables.`,
+          );
+        }
         throw new Error(data.error || 'Invalid username or password.');
       }
 

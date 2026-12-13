@@ -1,14 +1,13 @@
-import 'dotenv/config';
 import crypto from 'node:crypto';
-import express from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import {
   changeAdminPassword,
   checkLoginRateLimit,
   clearAdminSessionCookie,
   clearFailedLogins,
   getAdminSessionFromRequest,
+  getAuthDiagnostics,
   IS_SERVERLESS,
-  isAdminConfigured,
   issueAdminSessionCookie,
   recordFailedLogin,
   requireAdminSession,
@@ -16,7 +15,7 @@ import {
   verifyAdminCredentials,
   verifyOptionalAuth,
   type AuthenticatedRequest,
-} from './auth.ts';
+} from './auth.js';
 import {
   createAdSession,
   getAdIntegrationDiagnostics,
@@ -25,7 +24,7 @@ import {
   isValidId,
   redeemUnlockToken,
   verifyProviderCallback,
-} from './ads.ts';
+} from './ads.js';
 import {
   deleteCampaignInStore,
   deleteDramaInStore,
@@ -43,7 +42,7 @@ import {
   type ServerDrama,
   type ServerEpisode,
   type ServerWebsiteSettings,
-} from './catalogStore.ts';
+} from './catalogStore.js';
 
 function resolveViewerKey(req: AuthenticatedRequest, clientSessionKey?: unknown): string {
   if (req.authUser?.uid) {
@@ -95,12 +94,12 @@ export function createApiApp(): express.Express {
 
   // Health endpoint (non-sensitive configuration flags only)
   app.get('/api/health', (_req, res) => {
+    const authDiag = getAuthDiagnostics();
     res.json({
       ok: true,
       service: 'natokflix-api',
       runtime: IS_SERVERLESS ? 'serverless' : 'node',
-      adminConfigured: isAdminConfigured(),
-      sessionSecretConfigured: Boolean(process.env.ADMIN_SESSION_SECRET),
+      ...authDiag,
     });
   });
 
@@ -135,6 +134,10 @@ export function createApiApp(): express.Express {
 
     const result = await verifyAdminCredentials(username, password);
     if (!result.ok || !result.record) {
+      if (result.misconfigured) {
+        res.status(503).json({ error: result.error });
+        return;
+      }
       const failState = recordFailedLogin(ip);
       if (failState.locked) {
         res.status(429).json({
@@ -830,6 +833,12 @@ export function createApiApp(): express.Express {
       verifiedProvider: result.claims.verifiedProvider,
       unlockedAt: Date.now(),
     });
+  });
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('API Error:', err instanceof Error ? err.message : 'Unexpected server error');
+    if (res.headersSent) return;
+    res.status(500).json({ error: 'Internal server error.' });
   });
 
   return app;

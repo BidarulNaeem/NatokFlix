@@ -1,59 +1,11 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import type { NextFunction, Request, Response } from 'express';
-import { getApp, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 
-interface FirebaseAppletConfig {
-  projectId: string;
-}
-
-const require = createRequire(import.meta.url);
-
-function loadFirebaseConfig(): FirebaseAppletConfig {
-  const candidates = [
-    path.resolve(process.cwd(), 'firebase-applet-config.json'),
-    path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 'firebase-applet-config.json'),
-  ];
-
-  for (const candidate of candidates) {
-    try {
-      if (fs.existsSync(candidate)) {
-        const raw = fs.readFileSync(candidate, 'utf-8');
-        const parsed = JSON.parse(raw) as Partial<FirebaseAppletConfig>;
-        if (parsed.projectId) {
-          return { projectId: parsed.projectId };
-        }
-      }
-    } catch {
-      // Try next location
-    }
-  }
-
-  try {
-    const loaded = require('../firebase-applet-config.json') as Partial<FirebaseAppletConfig>;
-    if (loaded?.projectId) {
-      return { projectId: loaded.projectId };
-    }
-  } catch {
-    // Fall back to environment variable
-  }
-
-  return {
-    projectId: process.env.FIREBASE_PROJECT_ID || 'gen-lang-client-0305117909',
-  };
-}
-
-const firebaseConfig = loadFirebaseConfig();
-const adminApp = getApps().length
-  ? getApp()
-  : initializeApp({ projectId: firebaseConfig.projectId });
-
-// --- Optional Viewer Auth (used only for viewer ad-unlock session binding) ---
+// --- Optional Viewer Auth (lazy-loaded only when a Bearer token is supplied) ---
 
 export interface AuthenticatedUser {
   uid: string;
@@ -73,6 +25,22 @@ export interface AdminSessionClaims {
 export interface AuthenticatedRequest extends Request {
   authUser?: AuthenticatedUser;
   adminSession?: AdminSessionClaims;
+}
+
+function getFirebaseProjectId(): string {
+  const fromEnv = cleanEnvValue(process.env.FIREBASE_PROJECT_ID);
+  if (fromEnv) return fromEnv;
+
+  try {
+    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(configPath)) {
+      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf-8')) as { projectId?: string };
+      if (parsed.projectId) return parsed.projectId;
+    }
+  } catch {
+    // Fall back to default project ID
+  }
+  return 'gen-lang-client-0305117909';
 }
 
 function extractBearerToken(req: Request): string | null {
@@ -95,6 +63,13 @@ export async function verifyOptionalAuth(
     return;
   }
   try {
+    const [{ getApp, getApps, initializeApp }, { getAuth }] = await Promise.all([
+      import('firebase-admin/app'),
+      import('firebase-admin/auth'),
+    ]);
+    const adminApp = getApps().length
+      ? getApp()
+      : initializeApp({ projectId: getFirebaseProjectId() });
     const decoded = await getAuth(adminApp).verifyIdToken(token);
     req.authUser = {
       uid: decoded.uid,
@@ -129,8 +104,20 @@ const SESSION_COOKIE_NAME = 'natokflix_admin_session';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const BCRYPT_ROUNDS = 12;
 
+export function cleanEnvValue(raw: string | undefined): string {
+  if (!raw) return '';
+  let val = raw.trim();
+  if (
+    val.length >= 2 &&
+    ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'")))
+  ) {
+    val = val.slice(1, -1).trim();
+  }
+  return val;
+}
+
 const SESSION_SIGNING_SECRET =
-  process.env.ADMIN_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+  cleanEnvValue(process.env.ADMIN_SESSION_SECRET) || crypto.randomBytes(32).toString('hex');
 
 const revokedSessionIds = new Set<string>();
 let memoryAdminOverride: StoredAdminAuth | null = null;
@@ -191,8 +178,8 @@ export function loadOrBootstrapAdminRecord(): StoredAdminAuth | null {
     // Ignore read errors and fall back to environment variables
   }
 
-  const envUser = process.env.ADMIN_USERNAME?.trim();
-  const envHash = process.env.ADMIN_PASSWORD_HASH?.trim();
+  const envUser = cleanEnvValue(process.env.ADMIN_USERNAME);
+  const envHash = cleanEnvValue(process.env.ADMIN_PASSWORD_HASH);
   if (envUser && envHash && isBcryptHash(envHash)) {
     const now = new Date().toISOString();
     const record: StoredAdminAuth = {
@@ -203,11 +190,13 @@ export function loadOrBootstrapAdminRecord(): StoredAdminAuth | null {
       createdAt: now,
       updatedAt: now,
     };
-    try {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-      fs.writeFileSync(ADMIN_AUTH_FILE, JSON.stringify(record, null, 2), { mode: 0o600 });
-    } catch {
-      // Read-only filesystems (such as serverless environments) use env record in memory
+    if (!IS_SERVERLESS) {
+      try {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+        fs.writeFileSync(ADMIN_AUTH_FILE, JSON.stringify(record, null, 2), { mode: 0o600 });
+      } catch {
+        // Ignore write failure on read-only disks
+      }
     }
     return record;
   }
@@ -217,6 +206,19 @@ export function loadOrBootstrapAdminRecord(): StoredAdminAuth | null {
 
 export function isAdminConfigured(): boolean {
   return Boolean(loadOrBootstrapAdminRecord());
+}
+
+export function getAuthDiagnostics(): {
+  adminConfigured: boolean;
+  sessionSecretConfigured: boolean;
+  bcryptHashValid: boolean;
+} {
+  const record = loadOrBootstrapAdminRecord();
+  return {
+    adminConfigured: Boolean(record),
+    sessionSecretConfigured: Boolean(cleanEnvValue(process.env.ADMIN_SESSION_SECRET)),
+    bcryptHashValid: Boolean(record && isBcryptHash(record.passwordHash)),
+  };
 }
 
 function saveAdminRecord(record: StoredAdminAuth): boolean {
@@ -289,13 +291,14 @@ export function clearFailedLogins(ip: string): void {
 export async function verifyAdminCredentials(
   username: string,
   password: string,
-): Promise<{ ok: boolean; record?: StoredAdminAuth; error?: string }> {
+): Promise<{ ok: boolean; misconfigured?: boolean; record?: StoredAdminAuth; error?: string }> {
   const record = loadOrBootstrapAdminRecord();
   if (!record) {
     return {
       ok: false,
+      misconfigured: true,
       error:
-        'Administrator credentials are not initialized on the server. Configure ADMIN_USERNAME and ADMIN_PASSWORD_HASH in environment variables.',
+        'Administrator credentials are not configured on the server. Set ADMIN_USERNAME and a valid bcrypt ADMIN_PASSWORD_HASH in environment variables.',
     };
   }
 
