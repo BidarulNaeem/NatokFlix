@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import type { NextFunction, Request, Response } from 'express';
@@ -10,10 +12,40 @@ interface FirebaseAppletConfig {
   projectId: string;
 }
 
+const require = createRequire(import.meta.url);
+
 function loadFirebaseConfig(): FirebaseAppletConfig {
-  const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-  const raw = fs.readFileSync(configPath, 'utf-8');
-  return JSON.parse(raw) as FirebaseAppletConfig;
+  const candidates = [
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+    path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 'firebase-applet-config.json'),
+  ];
+
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) {
+        const raw = fs.readFileSync(candidate, 'utf-8');
+        const parsed = JSON.parse(raw) as Partial<FirebaseAppletConfig>;
+        if (parsed.projectId) {
+          return { projectId: parsed.projectId };
+        }
+      }
+    } catch {
+      // Try next location
+    }
+  }
+
+  try {
+    const loaded = require('../firebase-applet-config.json') as Partial<FirebaseAppletConfig>;
+    if (loaded?.projectId) {
+      return { projectId: loaded.projectId };
+    }
+  } catch {
+    // Fall back to environment variable
+  }
+
+  return {
+    projectId: process.env.FIREBASE_PROJECT_ID || 'gen-lang-client-0305117909',
+  };
 }
 
 const firebaseConfig = loadFirebaseConfig();
@@ -86,7 +118,12 @@ export interface StoredAdminAuth {
   updatedAt: string;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'server', 'data');
+export const IS_SERVERLESS = Boolean(
+  process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME,
+);
+const DATA_DIR = IS_SERVERLESS
+  ? path.join(os.tmpdir(), 'natokflix-data')
+  : path.resolve(process.cwd(), 'server', 'data');
 const ADMIN_AUTH_FILE = path.join(DATA_DIR, 'admin-auth.json');
 const SESSION_COOKIE_NAME = 'natokflix_admin_session';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -96,6 +133,7 @@ const SESSION_SIGNING_SECRET =
   process.env.ADMIN_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 
 const revokedSessionIds = new Set<string>();
+let memoryAdminOverride: StoredAdminAuth | null = null;
 
 interface LoginAttemptRecord {
   failedCount: number;
@@ -112,36 +150,50 @@ function isBcryptHash(value: string): boolean {
   return /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(value);
 }
 
-export function loadOrBootstrapAdminRecord(): StoredAdminAuth | null {
+function parseStoredAdmin(raw: string): StoredAdminAuth | null {
   try {
-    if (fs.existsSync(ADMIN_AUTH_FILE)) {
-      const raw = fs.readFileSync(ADMIN_AUTH_FILE, 'utf-8');
-      const parsed = JSON.parse(raw) as Partial<StoredAdminAuth>;
-      if (
-        typeof parsed.username === 'string' &&
-        parsed.username.length > 0 &&
-        typeof parsed.passwordHash === 'string' &&
-        isBcryptHash(parsed.passwordHash) &&
-        typeof parsed.sessionVersion === 'number'
-      ) {
-        return {
-          username: parsed.username,
-          passwordHash: parsed.passwordHash,
-          role: 'super_admin',
-          sessionVersion: parsed.sessionVersion,
-          createdAt: parsed.createdAt || new Date().toISOString(),
-          updatedAt: parsed.updatedAt || new Date().toISOString(),
-        };
-      }
+    const parsed = JSON.parse(raw) as Partial<StoredAdminAuth>;
+    if (
+      typeof parsed.username === 'string' &&
+      parsed.username.length > 0 &&
+      typeof parsed.passwordHash === 'string' &&
+      isBcryptHash(parsed.passwordHash) &&
+      typeof parsed.sessionVersion === 'number'
+    ) {
+      return {
+        username: parsed.username,
+        passwordHash: parsed.passwordHash,
+        role: 'super_admin',
+        sessionVersion: parsed.sessionVersion,
+        createdAt: parsed.createdAt || new Date().toISOString(),
+        updatedAt: parsed.updatedAt || new Date().toISOString(),
+      };
     }
   } catch {
     return null;
+  }
+  return null;
+}
+
+export function loadOrBootstrapAdminRecord(): StoredAdminAuth | null {
+  if (memoryAdminOverride) {
+    return memoryAdminOverride;
+  }
+
+  try {
+    if (fs.existsSync(ADMIN_AUTH_FILE)) {
+      const parsed = parseStoredAdmin(fs.readFileSync(ADMIN_AUTH_FILE, 'utf-8'));
+      if (parsed) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Ignore read errors and fall back to environment variables
   }
 
   const envUser = process.env.ADMIN_USERNAME?.trim();
   const envHash = process.env.ADMIN_PASSWORD_HASH?.trim();
   if (envUser && envHash && isBcryptHash(envHash)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
     const now = new Date().toISOString();
     const record: StoredAdminAuth = {
       username: envUser,
@@ -151,16 +203,31 @@ export function loadOrBootstrapAdminRecord(): StoredAdminAuth | null {
       createdAt: now,
       updatedAt: now,
     };
-    fs.writeFileSync(ADMIN_AUTH_FILE, JSON.stringify(record, null, 2), { mode: 0o600 });
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.writeFileSync(ADMIN_AUTH_FILE, JSON.stringify(record, null, 2), { mode: 0o600 });
+    } catch {
+      // Read-only filesystems (such as serverless environments) use env record in memory
+    }
     return record;
   }
 
   return null;
 }
 
-function saveAdminRecord(record: StoredAdminAuth): void {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(ADMIN_AUTH_FILE, JSON.stringify(record, null, 2), { mode: 0o600 });
+export function isAdminConfigured(): boolean {
+  return Boolean(loadOrBootstrapAdminRecord());
+}
+
+function saveAdminRecord(record: StoredAdminAuth): boolean {
+  memoryAdminOverride = record;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(ADMIN_AUTH_FILE, JSON.stringify(record, null, 2), { mode: 0o600 });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function constantTimeStringEqual(a: string, b: string): boolean {
@@ -228,7 +295,7 @@ export async function verifyAdminCredentials(
     return {
       ok: false,
       error:
-        'Administrator credentials are not initialized on the server. Configure ADMIN_USERNAME and ADMIN_PASSWORD_HASH.',
+        'Administrator credentials are not initialized on the server. Configure ADMIN_USERNAME and ADMIN_PASSWORD_HASH in environment variables.',
     };
   }
 
@@ -246,7 +313,7 @@ export async function verifyAdminCredentials(
 export async function changeAdminPassword(
   currentPassword: string,
   newPassword: string,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; persistedToDisk?: boolean }> {
   const record = loadOrBootstrapAdminRecord();
   if (!record) {
     return { ok: false, error: 'Administrator account configuration not found.' };
@@ -274,8 +341,8 @@ export async function changeAdminPassword(
     updatedAt: new Date().toISOString(),
   };
 
-  saveAdminRecord(updated);
-  return { ok: true };
+  const persistedToDisk = saveAdminRecord(updated);
+  return { ok: true, persistedToDisk };
 }
 
 function signSessionToken(claims: AdminSessionClaims): string {
@@ -342,7 +409,12 @@ function parseCookies(req: Request): Record<string, string> {
 
 function isHttpsRequest(req: Request): boolean {
   const fwdProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
-  return req.secure || fwdProto === 'https' || process.env.NODE_ENV === 'production';
+  return (
+    req.secure ||
+    fwdProto.includes('https') ||
+    Boolean(process.env.VERCEL) ||
+    process.env.NODE_ENV === 'production'
+  );
 }
 
 export function issueAdminSessionCookie(

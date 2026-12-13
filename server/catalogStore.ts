@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 export interface ServerDrama {
@@ -76,9 +77,17 @@ export interface CatalogStoreData {
   deletedCampaigns: string[];
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'server', 'data');
+const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const DATA_DIR = IS_SERVERLESS
+  ? path.join(os.tmpdir(), 'natokflix-data')
+  : path.resolve(process.cwd(), 'server', 'data');
 const CATALOG_FILE = path.join(DATA_DIR, 'catalog.json');
-export const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
+export const UPLOADS_DIR = IS_SERVERLESS
+  ? path.join(os.tmpdir(), 'natokflix-uploads')
+  : path.resolve(process.cwd(), 'uploads');
+
+let memoryStore: CatalogStoreData | null = null;
+const memoryUploads = new Map<string, { buffer: Buffer; contentType: string }>();
 
 function emptyCatalog(): CatalogStoreData {
   return {
@@ -93,13 +102,17 @@ function emptyCatalog(): CatalogStoreData {
 }
 
 export function readCatalogStore(): CatalogStoreData {
+  if (memoryStore) {
+    return memoryStore;
+  }
   try {
     if (!fs.existsSync(CATALOG_FILE)) {
-      return emptyCatalog();
+      memoryStore = emptyCatalog();
+      return memoryStore;
     }
     const raw = fs.readFileSync(CATALOG_FILE, 'utf-8');
     const parsed = JSON.parse(raw) as Partial<CatalogStoreData>;
-    return {
+    memoryStore = {
       dramas: parsed.dramas || {},
       episodes: parsed.episodes || {},
       campaigns: parsed.campaigns || {},
@@ -108,14 +121,21 @@ export function readCatalogStore(): CatalogStoreData {
       deletedEpisodes: Array.isArray(parsed.deletedEpisodes) ? parsed.deletedEpisodes : [],
       deletedCampaigns: Array.isArray(parsed.deletedCampaigns) ? parsed.deletedCampaigns : [],
     };
+    return memoryStore;
   } catch {
-    return emptyCatalog();
+    memoryStore = emptyCatalog();
+    return memoryStore;
   }
 }
 
 export function writeCatalogStore(data: CatalogStoreData): void {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(CATALOG_FILE, JSON.stringify(data, null, 2), { mode: 0o600 });
+  memoryStore = data;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(CATALOG_FILE, JSON.stringify(data, null, 2), { mode: 0o600 });
+  } catch {
+    // Serverless environments with read-only fallback still keep memoryStore updated
+  }
 }
 
 export function getPublicCatalogView() {
@@ -233,14 +253,14 @@ export function saveSettingsInStore(settings: ServerWebsiteSettings): ServerWebs
 }
 
 export function saveUploadedImage(base64Data: string, mimeType: string): string {
-  const extMap: Record<string, string> = {
-    'image/jpeg': 'jpg',
-    'image/jpg': 'jpg',
-    'image/png': 'png',
-    'image/webp': 'webp',
+  const extMap: Record<string, { ext: string; contentType: string }> = {
+    'image/jpeg': { ext: 'jpg', contentType: 'image/jpeg' },
+    'image/jpg': { ext: 'jpg', contentType: 'image/jpeg' },
+    'image/png': { ext: 'png', contentType: 'image/png' },
+    'image/webp': { ext: 'webp', contentType: 'image/webp' },
   };
-  const ext = extMap[mimeType.toLowerCase()];
-  if (!ext) {
+  const info = extMap[mimeType.toLowerCase()];
+  if (!info) {
     throw new Error('Only PNG, JPEG, and WebP images are supported.');
   }
 
@@ -250,12 +270,45 @@ export function saveUploadedImage(base64Data: string, mimeType: string): string 
     throw new Error('Image size must be between 1 byte and 5 MB.');
   }
 
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-  const fileName = `${crypto.randomUUID()}.${ext}`;
-  const resolved = path.resolve(UPLOADS_DIR, fileName);
-  if (!resolved.startsWith(UPLOADS_DIR + path.sep)) {
-    throw new Error('Invalid upload destination.');
+  const fileName = `${crypto.randomUUID()}.${info.ext}`;
+  memoryUploads.set(fileName, { buffer, contentType: info.contentType });
+
+  try {
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    const resolved = path.resolve(UPLOADS_DIR, fileName);
+    if (!resolved.startsWith(UPLOADS_DIR + path.sep)) {
+      throw new Error('Invalid upload destination.');
+    }
+    fs.writeFileSync(resolved, buffer, { mode: 0o644 });
+  } catch {
+    // Memory cache serves upload if filesystem is unavailable
   }
-  fs.writeFileSync(resolved, buffer, { mode: 0o644 });
+
   return `/uploads/${fileName}`;
+}
+
+export function readUploadedImage(
+  fileName: string,
+): { buffer: Buffer; contentType: string } | null {
+  if (!/^[a-zA-Z0-9_-]+\.(jpg|png|webp)$/.test(fileName)) {
+    return null;
+  }
+
+  const fromMem = memoryUploads.get(fileName);
+  if (fromMem) {
+    return fromMem;
+  }
+
+  try {
+    const resolved = path.resolve(UPLOADS_DIR, fileName);
+    if (!resolved.startsWith(UPLOADS_DIR + path.sep) || !fs.existsSync(resolved)) {
+      return null;
+    }
+    const ext = path.extname(fileName).toLowerCase();
+    const contentType =
+      ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+    return { buffer: fs.readFileSync(resolved), contentType };
+  } catch {
+    return null;
+  }
 }
