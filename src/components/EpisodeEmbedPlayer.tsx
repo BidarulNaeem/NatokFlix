@@ -142,17 +142,17 @@ export function EpisodeEmbedPlayer({
     };
   }, [bloggerPostUrl, episode.id, isLocked]);
 
-  // Determine effective embed URL (Blogger resolved video/post iframe or legacy embed fallback)
+  // Determine effective embed URL (complete Blogger post iframe or legacy embed fallback)
   const legacyResolved = !bloggerPostUrl ? resolveEpisodeEmbed(episode) : null;
   const effectiveIframeUrl = bloggerPostUrl
-    ? bloggerResolution &&
-      (bloggerResolution.mode === 'video_iframe' || bloggerResolution.mode === 'post_iframe')
-      ? bloggerResolution.playerUrl || ''
+    ? bloggerResolution && bloggerResolution.mode === 'post_iframe'
+      ? bloggerResolution.playerUrl || bloggerPostUrl
       : ''
     : legacyResolved?.embedUrl || '';
 
-  const youtubeVideoId = effectiveIframeUrl ? extractYouTubeVideoId(effectiveIframeUrl) : null;
-  const isVimeo = Boolean(effectiveIframeUrl && isVimeoEmbedUrl(effectiveIframeUrl));
+  const youtubeVideoId =
+    !bloggerPostUrl && effectiveIframeUrl ? extractYouTubeVideoId(effectiveIframeUrl) : null;
+  const isVimeo = Boolean(!bloggerPostUrl && effectiveIframeUrl && isVimeoEmbedUrl(effectiveIframeUrl));
   const progressStorageKey = `natokflix_progress_${episode.id}`;
 
   useEffect(() => {
@@ -372,7 +372,11 @@ export function EpisodeEmbedPlayer({
 
   return (
     <div className="space-y-2.5">
-      <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black border border-white/10">
+      <div
+        className={`relative w-full rounded-2xl overflow-hidden bg-black border border-white/10 ${
+          bloggerPostUrl ? 'aspect-[4/3] sm:aspect-video min-h-[340px]' : 'aspect-video'
+        }`}
+      >
         {youtubeVideoId ? (
           <div id={containerId} className="w-full h-full" />
         ) : (
@@ -380,10 +384,10 @@ export function EpisodeEmbedPlayer({
             ref={vimeoIframeRef}
             src={isVimeo ? buildSafeVimeoEmbedUrl(effectiveIframeUrl) : effectiveIframeUrl}
             title={episode.title}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
             allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
-            className="w-full h-full border-0"
+            className="w-full h-full border-0 bg-white"
           />
         )}
       </div>
@@ -403,9 +407,7 @@ export function EpisodeEmbedPlayer({
 
       {bloggerPostUrl && bloggerResolution?.mode === 'post_iframe' && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#141418] border border-white/10 px-3.5 py-2.5 text-xs text-zinc-400">
-          <span>
-            {bloggerResolution.reason || t(language, 'bloggerFallbackDesc')}
-          </span>
+          <span className="truncate font-mono-tabular">{bloggerResolution.provider}</span>
           <a
             href={bloggerResolution.postUrl}
             target="_blank"

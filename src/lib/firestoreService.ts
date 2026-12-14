@@ -600,7 +600,7 @@ export async function fetchBloggerAllowedDomainsAdmin(): Promise<string[]> {
 
 export interface BloggerPlayerResolutionDTO {
   ok: boolean;
-  mode: 'video_iframe' | 'post_iframe' | 'external_link';
+  mode: 'post_iframe' | 'external_link';
   postUrl: string;
   playerUrl?: string;
   provider: string;

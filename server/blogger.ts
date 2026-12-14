@@ -1,8 +1,7 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
-import { sanitizeEmbedInput } from './embedSanitizer.js';
 
-export type BloggerPlayerMode = 'video_iframe' | 'post_iframe' | 'external_link';
+export type BloggerPlayerMode = 'post_iframe' | 'external_link';
 
 export interface BloggerUrlValidationOk {
   ok: true;
@@ -26,8 +25,13 @@ export interface BloggerPlayerResolution {
 
 const BLOGSPOT_SUBDOMAIN_REGEX =
   /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.blogspot\.[a-z]{2,6}(?:\.[a-z]{2,3})?$/i;
-const DISALLOWED_BLOGGER_HOSTS = new Set(['blogspot.com', 'www.blogspot.com', 'www.blogger.com', 'blogger.com']);
-const MAX_HTML_BYTES = 512 * 1024;
+const DISALLOWED_BLOGGER_HOSTS = new Set([
+  'blogspot.com',
+  'www.blogspot.com',
+  'blogger.com',
+  'www.blogger.com',
+]);
+const MAX_HTML_BYTES = 256 * 1024;
 const FETCH_TIMEOUT_MS = 6000;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 200;
@@ -43,7 +47,13 @@ export function getAllowedBloggerDomains(): string[] {
   return (process.env.BLOGGER_ALLOWED_DOMAINS || '')
     .split(',')
     .map((d) => d.trim().toLowerCase())
-    .filter((d) => /^[a-z0-9*.-]+$/.test(d) && d.includes('.') && !d.endsWith('.local') && !d.endsWith('.internal'));
+    .filter(
+      (d) =>
+        /^[a-z0-9*.-]+$/.test(d) &&
+        d.includes('.') &&
+        !d.endsWith('.local') &&
+        !d.endsWith('.internal'),
+    );
 }
 
 function matchesCustomDomainAllowlist(hostname: string, allowlist: string[]): boolean {
@@ -98,7 +108,6 @@ export function isPrivateOrReservedIp(ip: string): boolean {
     if (cleaned.startsWith('::ffff:')) {
       return isPrivateOrReservedIp(cleaned.slice('::ffff:'.length));
     }
-    // fc00::/7 (ULA) and fe80::/10 (link-local)
     if (/^(fc|fd|fe[89ab])/i.test(cleaned)) return true;
     return false;
   }
@@ -144,7 +153,8 @@ export function validateBloggerPostUrl(
   } catch {
     return {
       ok: false,
-      error: 'Enter a valid HTTPS Blogger post URL (e.g., https://yourblog.blogspot.com/2026/12/episode-01.html).',
+      error:
+        'Enter a valid HTTPS Blogger post URL (e.g., https://viralhubbd24.blogspot.com/2026/12/youtube-video-player.html).',
     };
   }
 
@@ -164,7 +174,7 @@ export function validateBloggerPostUrl(
   if (!isAllowedBloggerHost(host)) {
     return {
       ok: false,
-      error: `Host "${host}" is not an allowed Blogger post domain. Use a *.blogspot.com post URL or configure BLOGGER_ALLOWED_DOMAINS for custom Blogger domains.`,
+      error: `Host "${host}" is not an allowed Blogger domain. Use a *.blogspot.com post URL or configure BLOGGER_ALLOWED_DOMAINS for custom Blogger domains.`,
     };
   }
 
@@ -172,7 +182,7 @@ export function validateBloggerPostUrl(
     return {
       ok: false,
       error:
-        'Enter an individual Blogger post URL (for example: https://yourblog.blogspot.com/2026/12/episode-01.html), not the blog homepage.',
+        'Enter an individual Blogger post URL (for example: https://viralhubbd24.blogspot.com/2026/12/youtube-video-player.html), not the blog homepage.',
     };
   }
 
@@ -193,42 +203,7 @@ async function assertPublicDns(hostname: string): Promise<boolean> {
   }
 }
 
-function decodeHtmlEntities(value: string): string {
-  return value
-    .replace(/&amp;/gi, '&')
-    .replace(/&#38;/g, '&')
-    .replace(/&#x26;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/g, "'");
-}
-
-function normalizeBloggerVideoIframeSrc(rawSrc: string): string | null {
-  const decoded = decodeHtmlEntities(rawSrc).trim();
-  if (!decoded) return null;
-
-  let candidate = decoded;
-  if (candidate.startsWith('//')) {
-    candidate = `https:${candidate}`;
-  } else if (candidate.startsWith('/video.g')) {
-    candidate = `https://www.blogger.com${candidate}`;
-  }
-
-  try {
-    const parsed = new URL(candidate);
-    if (parsed.protocol !== 'https:') return null;
-    const host = parsed.hostname.toLowerCase();
-    if (host !== 'www.blogger.com' && host !== 'blogger.com') return null;
-    if (parsed.pathname !== '/video.g') return null;
-    const token = parsed.searchParams.get('token');
-    if (!token || token.length < 4) return null;
-    if (parsed.toString().length > 1000) return null;
-    return parsed.toString();
-  } catch {
-    return null;
-  }
-}
-
-function areHeadersPermittingFraming(headers: Headers): {
+export function areHeadersPermittingFraming(headers: Headers): {
   allowed: boolean;
   reason?: string;
 } {
@@ -249,7 +224,6 @@ function areHeadersPermittingFraming(headers: Headers): {
     const frameAncestors = directives.find((d) => /^frame-ancestors\b/i.test(d));
     if (frameAncestors) {
       const tokens = frameAncestors.split(/\s+/).slice(1);
-      // Only allow post_iframe if wildcard '*' is explicitly present
       if (!tokens.includes('*')) {
         return {
           allowed: false,
@@ -263,80 +237,11 @@ function areHeadersPermittingFraming(headers: Headers): {
   return { allowed: true };
 }
 
-export function extractVideoPlayerFromBloggerHtml(
-  html: string,
-  postUrl: string,
-  framingCheck: { allowed: boolean; reason?: string },
-): BloggerPlayerResolution {
-  const iframeRegex = /<iframe\b([^>]*)>/gi;
-  let match: RegExpExecArray | null;
-  let embeddedThirdPartyCandidate: { playerUrl: string; provider: string } | null = null;
-  let inspected = 0;
-
-  while ((match = iframeRegex.exec(html)) !== null && inspected < 40) {
-    inspected += 1;
-    const attrs = match[1] || '';
-    const srcDouble = attrs.match(/\bsrc\s*=\s*"([^"]+)"/i);
-    const srcSingle = attrs.match(/\bsrc\s*=\s*'([^']+)'/i);
-    const srcUnquoted = attrs.match(/\bsrc\s*=\s*([^\s"'=<>`]+)/i);
-    const rawSrc = (srcDouble?.[1] || srcSingle?.[1] || srcUnquoted?.[1] || '').trim();
-    if (!rawSrc) continue;
-
-    const bloggerVideoUrl = normalizeBloggerVideoIframeSrc(rawSrc);
-    if (bloggerVideoUrl) {
-      return {
-        ok: true,
-        mode: 'video_iframe',
-        postUrl,
-        playerUrl: bloggerVideoUrl,
-        provider: 'Blogger Video',
-      };
-    }
-
-    if (!embeddedThirdPartyCandidate) {
-      const decodedSrc = decodeHtmlEntities(rawSrc);
-      const normalizedSrc = decodedSrc.startsWith('//') ? `https:${decodedSrc}` : decodedSrc;
-      const sanitized = sanitizeEmbedInput(normalizedSrc);
-      if (sanitized.ok) {
-        embeddedThirdPartyCandidate = {
-          playerUrl: sanitized.embedUrl,
-          provider: sanitized.embedProvider,
-        };
-      }
-    }
-  }
-
-  if (embeddedThirdPartyCandidate) {
-    return {
-      ok: true,
-      mode: 'video_iframe',
-      postUrl,
-      playerUrl: embeddedThirdPartyCandidate.playerUrl,
-      provider: embeddedThirdPartyCandidate.provider,
-    };
-  }
-
-  if (framingCheck.allowed) {
-    return {
-      ok: true,
-      mode: 'post_iframe',
-      postUrl,
-      playerUrl: postUrl,
-      provider: 'Blogger Post',
-      reason:
-        'No standalone video-only embed was found on the Blogger post. Showing the Blogger post preview cleanly inside the player.',
-    };
-  }
-
-  return {
-    ok: true,
-    mode: 'external_link',
-    postUrl,
-    provider: 'Blogger',
-    reason:
-      framingCheck.reason ||
-      'This Blogger post cannot be framed inline without bypassing browser security policies.',
-  };
+function hasFrameBustingScript(html: string): boolean {
+  return (
+    /\btop\.location\s*(?:\.href\s*)?=/i.test(html) ||
+    /\bparent\.location\s*(?:\.href\s*)?=/i.test(html)
+  );
 }
 
 async function readHtmlWithLimit(response: globalThis.Response, maxBytes: number): Promise<string> {
@@ -404,14 +309,13 @@ export async function resolveBloggerPostPlayer(
     if (!options?.skipDnsCheck) {
       const publicDns = await assertPublicDns(parsedHop.hostname);
       if (!publicDns) {
-        const fallback: BloggerPlayerResolution = {
+        return {
           ok: true,
           mode: 'external_link',
           postUrl: validated.url,
           provider: 'Blogger',
           reason: 'Unable to verify public Blogger host connectivity right now.',
         };
-        return fallback;
       }
     }
 
@@ -442,14 +346,13 @@ export async function resolveBloggerPostPlayer(
         }
         const revalidated = validateBloggerPostUrl(nextParsed.toString());
         if (!revalidated.ok) {
-          const blockedRedirect: BloggerPlayerResolution = {
+          return {
             ok: true,
             mode: 'external_link',
             postUrl: validated.url,
             provider: 'Blogger',
             reason: 'Blogger post redirected outside allowed Blogger domains.',
           };
-          return blockedRedirect;
         }
         currentUrl = revalidated.url;
         continue;
@@ -458,21 +361,20 @@ export async function resolveBloggerPostPlayer(
       finalResponse = res;
       break;
     } catch {
-      const fallback: BloggerPlayerResolution = {
+      return {
         ok: true,
         mode: 'external_link',
         postUrl: validated.url,
         provider: 'Blogger',
-        reason: 'Could not reach the Blogger post to extract a standalone video embed.',
+        reason: 'Could not reach the Blogger post right now. Open it directly on Blogger.',
       };
-      return fallback;
     } finally {
       clearTimeout(timer);
     }
   }
 
   if (!finalResponse || !finalResponse.ok) {
-    const fallback: BloggerPlayerResolution = {
+    return {
       ok: true,
       mode: 'external_link',
       postUrl: validated.url,
@@ -481,25 +383,59 @@ export async function resolveBloggerPostPlayer(
         ? `Blogger post returned HTTP ${finalResponse.status}.`
         : 'Unable to inspect the Blogger post right now.',
     };
-    return fallback;
   }
 
   const framingCheck = areHeadersPermittingFraming(finalResponse.headers);
+  if (!framingCheck.allowed) {
+    await finalResponse.body?.cancel().catch(() => {});
+    const blockedResult: BloggerPlayerResolution = {
+      ok: true,
+      mode: 'external_link',
+      postUrl: validated.url,
+      provider: 'Blogger',
+      reason: framingCheck.reason,
+    };
+    if (!options?.bypassCache) {
+      setResolutionCache(validated.url, blockedResult);
+    }
+    return blockedResult;
+  }
+
   const contentType = (finalResponse.headers.get('content-type') || '').toLowerCase();
   if (contentType && !contentType.includes('text/html') && !contentType.includes('application/xhtml')) {
     await finalResponse.body?.cancel().catch(() => {});
-    const fallback: BloggerPlayerResolution = {
+    return {
       ok: true,
       mode: 'external_link',
       postUrl: validated.url,
       provider: 'Blogger',
       reason: 'The Blogger URL did not return an HTML post page.',
     };
-    return fallback;
   }
 
   const html = await readHtmlWithLimit(finalResponse, MAX_HTML_BYTES);
-  const resolved = extractVideoPlayerFromBloggerHtml(html, validated.url, framingCheck);
+  if (hasFrameBustingScript(html)) {
+    const bustedResult: BloggerPlayerResolution = {
+      ok: true,
+      mode: 'external_link',
+      postUrl: validated.url,
+      provider: 'Blogger',
+      reason: 'This Blogger page prevents inline iframe framing.',
+    };
+    if (!options?.bypassCache) {
+      setResolutionCache(validated.url, bustedResult);
+    }
+    return bustedResult;
+  }
+
+  // Embed the complete original Blogger post URL directly without modifying or substituting URLs
+  const resolved: BloggerPlayerResolution = {
+    ok: true,
+    mode: 'post_iframe',
+    postUrl: validated.url,
+    playerUrl: validated.url,
+    provider: validated.host,
+  };
 
   if (!options?.bypassCache) {
     setResolutionCache(validated.url, resolved);
