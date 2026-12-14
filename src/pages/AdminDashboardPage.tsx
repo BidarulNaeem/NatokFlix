@@ -41,6 +41,7 @@ export function AdminDashboardPage() {
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
+  const [selectedDramaId, setSelectedDramaId] = useState<string | null>(null);
   const [counts, setCounts] = useState({
     totalDramas: 0,
     publishedDramas: 0,
@@ -97,6 +98,18 @@ export function AdminDashboardPage() {
     { id: 'security', label: 'Security', icon: KeyRound },
   ];
 
+  const handleSelectTab = (tab: AdminTab) => {
+    setActiveTab(tab);
+    if (tab !== 'dramas') {
+      setSelectedDramaId(null);
+    }
+  };
+
+  const selectedDrama =
+    activeTab === 'dramas' && selectedDramaId
+      ? dramas.find((d) => d.id === selectedDramaId) || null
+      : null;
+
   const activeLabel = navItems.find((n) => n.id === activeTab)?.label || 'Dashboard';
 
   return (
@@ -116,7 +129,7 @@ export function AdminDashboardPage() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => handleSelectTab(item.id)}
                 className={`w-full min-h-[42px] px-3.5 py-2.5 rounded-xl text-sm font-medium flex items-center gap-3 transition-colors ${
                   active
                     ? 'bg-rose-600 text-white'
@@ -159,10 +172,18 @@ export function AdminDashboardPage() {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
         <header className="h-16 px-4 sm:px-8 border-b border-white/10 bg-[#09090B]/95 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2 text-sm">
-            <span className="text-zinc-500">Admin Studio</span>
-            <span className="text-zinc-600">/</span>
-            <span className="font-semibold text-white">{activeLabel}</span>
+          <div className="flex items-center gap-2 text-sm min-w-0">
+            <span className="text-zinc-500 shrink-0">Admin Studio</span>
+            <span className="text-zinc-600 shrink-0">/</span>
+            <span className="font-semibold text-white shrink-0">{activeLabel}</span>
+            {selectedDrama && (
+              <>
+                <span className="text-zinc-600 shrink-0">/</span>
+                <span className="text-rose-400 font-medium truncate">
+                  {selectedDrama.title}
+                </span>
+              </>
+            )}
           </div>
 
           <div className="flex items-center gap-3 lg:hidden">
@@ -189,7 +210,7 @@ export function AdminDashboardPage() {
             <button
               key={item.id}
               type="button"
-              onClick={() => setActiveTab(item.id)}
+              onClick={() => handleSelectTab(item.id)}
               className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 ${
                 activeTab === item.id
                   ? 'bg-rose-600 text-white'
@@ -215,14 +236,18 @@ export function AdminDashboardPage() {
                   counts={counts}
                   adminUid={adminUser.username}
                   onReload={loadAll}
-                  onNavigateTab={(tab) => setActiveTab(tab)}
+                  onNavigateTab={(tab) => handleSelectTab(tab)}
                 />
               )}
               {activeTab === 'dramas' && (
                 <AdminDramasPanel
                   dramas={dramas}
+                  episodes={episodes}
+                  campaigns={campaigns}
                   categories={settings.categories}
                   adminUid={adminUser.username}
+                  selectedDramaId={selectedDramaId}
+                  onSelectDramaId={setSelectedDramaId}
                   onReload={loadAll}
                 />
               )}
@@ -231,6 +256,10 @@ export function AdminDashboardPage() {
                   dramas={dramas}
                   episodes={episodes}
                   campaigns={campaigns}
+                  onOpenDramaManager={(id) => {
+                    setSelectedDramaId(id);
+                    setActiveTab('dramas');
+                  }}
                   onReload={loadAll}
                 />
               )}

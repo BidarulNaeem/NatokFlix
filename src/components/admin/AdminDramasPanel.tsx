@@ -1,12 +1,24 @@
-import { useState } from 'react';
-import { Edit2, Eye, EyeOff, Plus, Trash2, Upload, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  Clapperboard,
+  Edit2,
+  Eye,
+  EyeOff,
+  Plus,
+  Search,
+  Star,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import {
   deleteDramaAdmin,
   saveDramaAdmin,
   uploadImageToStorage,
 } from '../../lib/firestoreService';
 import { isSafeHttpOrAssetUrl, SCHEMA_LIMITS, slugify } from '../../lib/validation';
-import type { Drama } from '../../types/drama';
+import type { AdCampaign, Drama, DramaStatus, Episode } from '../../types/drama';
+import { DramaEpisodesManager } from './DramaEpisodesManager';
 
 interface DramaFormState {
   id?: string;
@@ -20,6 +32,7 @@ interface DramaFormState {
   coverUrl: string;
   releaseYear: number;
   releaseInfo: string;
+  status: DramaStatus;
   totalEpisodes: number;
   isTrending: boolean;
   isFeatured: boolean;
@@ -37,29 +50,72 @@ const emptyDramaForm = (defaultCategory: string): DramaFormState => ({
   coverUrl: '/src/assets/images/hero_cinema_backdrop_1797170531642.jpg',
   releaseYear: new Date().getFullYear(),
   releaseInfo: '',
+  status: 'Ongoing',
   totalEpisodes: 1,
   isTrending: false,
   isFeatured: false,
   isPublished: true,
 });
 
+function formatCreatedDate(ts: Drama['createdAt']): string {
+  if (!ts) return '—';
+  const date =
+    ts instanceof Date
+      ? ts
+      : typeof (ts as { toDate?: () => Date }).toDate === 'function'
+        ? (ts as { toDate: () => Date }).toDate()
+        : null;
+  if (!date || Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
 export function AdminDramasPanel({
   dramas,
+  episodes,
+  campaigns,
   categories,
   adminUid,
+  selectedDramaId,
+  onSelectDramaId,
   onReload,
 }: {
   dramas: Drama[];
+  episodes: Episode[];
+  campaigns: AdCampaign[];
   categories: string[];
   adminUid: string;
+  selectedDramaId: string | null;
+  onSelectDramaId: (dramaId: string | null) => void;
   onReload: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState<DramaFormState | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingField, setUploadingField] = useState<'poster' | 'cover' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Drama | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
   const [searchText, setSearchText] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | DramaStatus>('All');
+  const [publishFilter, setPublishFilter] = useState<'All' | 'Published' | 'Draft'>('All');
+
+  const episodeCountByDrama = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const ep of episodes) {
+      map.set(ep.dramaId, (map.get(ep.dramaId) || 0) + 1);
+    }
+    return map;
+  }, [episodes]);
+
+  const selectedDrama = useMemo(
+    () => (selectedDramaId ? dramas.find((d) => d.id === selectedDramaId) || null : null),
+    [dramas, selectedDramaId],
+  );
 
   const openEdit = (d: Drama) => {
     setErrorMsg(null);
@@ -75,6 +131,7 @@ export function AdminDramasPanel({
       coverUrl: d.coverUrl,
       releaseYear: d.releaseYear,
       releaseInfo: d.releaseInfo || '',
+      status: d.status === 'Completed' ? 'Completed' : 'Ongoing',
       totalEpisodes: d.totalEpisodes,
       isTrending: d.isTrending,
       isFeatured: d.isFeatured,
@@ -140,6 +197,7 @@ export function AdminDramasPanel({
           coverUrl: editing.coverUrl,
           releaseYear: editing.releaseYear,
           releaseInfo: editing.releaseInfo,
+          status: editing.status,
           totalEpisodes: editing.totalEpisodes,
           isTrending: editing.isTrending,
           isFeatured: editing.isFeatured,
@@ -161,6 +219,7 @@ export function AdminDramasPanel({
       {
         ...d,
         id: d.id,
+        status: d.status === 'Completed' ? 'Completed' : 'Ongoing',
         isPublished: !d.isPublished,
       },
       adminUid,
@@ -168,32 +227,105 @@ export function AdminDramasPanel({
     await onReload();
   };
 
-  const handleDelete = async (dramaId: string) => {
-    await deleteDramaAdmin(dramaId);
-    setConfirmDeleteId(null);
-    await onReload();
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteDramaAdmin(deleteTarget.id);
+      if (selectedDramaId === deleteTarget.id) {
+        onSelectDramaId(null);
+      }
+      setDeleteTarget(null);
+      await onReload();
+    } finally {
+      setDeleting(false);
+    }
   };
 
-  const filteredDramas = dramas.filter((d) => {
+  const filteredDramas = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    if (!q) return true;
+    return dramas.filter((d) => {
+      if (categoryFilter !== 'All' && d.category !== categoryFilter) return false;
+      const dStatus: DramaStatus = d.status === 'Completed' ? 'Completed' : 'Ongoing';
+      if (statusFilter !== 'All' && dStatus !== statusFilter) return false;
+      if (publishFilter === 'Published' && !d.isPublished) return false;
+      if (publishFilter === 'Draft' && d.isPublished) return false;
+      if (!q) return true;
+      return (
+        d.title.toLowerCase().includes(q) ||
+        (d.titleBn || '').toLowerCase().includes(q) ||
+        d.category.toLowerCase().includes(q)
+      );
+    });
+  }, [dramas, searchText, categoryFilter, statusFilter, publishFilter]);
+
+  // Nested Drama -> Manage Episodes View
+  if (selectedDrama) {
     return (
-      d.title.toLowerCase().includes(q) ||
-      (d.titleBn || '').toLowerCase().includes(q) ||
-      d.category.toLowerCase().includes(q)
+      <DramaEpisodesManager
+        drama={selectedDrama}
+        allDramas={dramas}
+        episodes={episodes}
+        campaigns={campaigns}
+        onBack={() => onSelectDramaId(null)}
+        onReload={onReload}
+      />
     );
-  });
+  }
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <input
-          type="search"
-          value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
-          placeholder="Filter dramas..."
-          className="w-full sm:w-72 min-h-[40px] px-3.5 py-2 rounded-xl bg-[#141418] border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-rose-500"
-        />
+      {/* Search, Filters & Add Drama CTA */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 flex-1">
+          <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
+            <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder="Search dramas..."
+              className="w-full min-h-[40px] pl-10 pr-3.5 py-2 rounded-xl bg-[#141418] border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-rose-500"
+            />
+          </div>
+
+          <select
+            aria-label="Filter by category"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="min-h-[40px] px-3 py-2 rounded-xl bg-[#141418] border border-white/10 text-xs sm:text-sm text-zinc-200"
+          >
+            <option value="All">All Genres</option>
+            {categories.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by series status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'All' | DramaStatus)}
+            className="min-h-[40px] px-3 py-2 rounded-xl bg-[#141418] border border-white/10 text-xs sm:text-sm text-zinc-200"
+          >
+            <option value="All">All Statuses</option>
+            <option value="Ongoing">Ongoing</option>
+            <option value="Completed">Completed</option>
+          </select>
+
+          <select
+            aria-label="Filter by publish state"
+            value={publishFilter}
+            onChange={(e) => setPublishFilter(e.target.value as 'All' | 'Published' | 'Draft')}
+            className="min-h-[40px] px-3 py-2 rounded-xl bg-[#141418] border border-white/10 text-xs sm:text-sm text-zinc-200"
+          >
+            <option value="All">All Visibility</option>
+            <option value="Published">Published</option>
+            <option value="Draft">Draft</option>
+          </select>
+        </div>
+
         <button
           type="button"
           onClick={() => {
@@ -209,7 +341,7 @@ export function AdminDramasPanel({
 
       {filteredDramas.length === 0 ? (
         <div className="rounded-2xl bg-[#141418] border border-white/10 p-10 text-center text-sm text-zinc-400">
-          No dramas found. Click &ldquo;Add Drama&rdquo; to create your first series.
+          No dramas match your filters. Click &ldquo;Add Drama&rdquo; to create a new series.
         </div>
       ) : (
         <div className="rounded-2xl bg-[#141418] border border-white/10 overflow-x-auto">
@@ -217,107 +349,130 @@ export function AdminDramasPanel({
             <thead>
               <tr className="border-b border-white/10 text-xs text-zinc-400">
                 <th className="py-3 px-4 font-medium">Drama</th>
-                <th className="py-3 px-4 font-medium">Category</th>
-                <th className="py-3 px-4 font-medium text-right">Episodes</th>
+                <th className="py-3 px-4 font-medium">Genre / Year</th>
                 <th className="py-3 px-4 font-medium">Status</th>
+                <th className="py-3 px-4 font-medium text-right">Episodes</th>
+                <th className="py-3 px-4 font-medium">Visibility</th>
                 <th className="py-3 px-4 font-medium text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/10">
-              {filteredDramas.map((d) => (
-                <tr key={d.id} className="hover:bg-white/[0.02]">
-                  <td className="py-3 px-4">
-                    <div className="flex items-center gap-3 min-w-[200px]">
-                      <img
-                        src={d.posterUrl}
-                        alt={d.title}
-                        referrerPolicy="no-referrer"
-                        className="w-10 h-13 rounded-md object-cover bg-zinc-900 shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <p className="font-medium text-white truncate max-w-[240px]">{d.title}</p>
-                        {d.titleBn && (
-                          <p className="text-xs text-zinc-400 truncate max-w-[240px]">
-                            {d.titleBn}
+              {filteredDramas.map((d) => {
+                const epCount = episodeCountByDrama.get(d.id) || 0;
+                const seriesStatus = d.status === 'Completed' ? 'Completed' : 'Ongoing';
+                return (
+                  <tr key={d.id} className="hover:bg-white/[0.02]">
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-3 min-w-[220px]">
+                        <img
+                          src={d.posterUrl}
+                          alt={d.title}
+                          referrerPolicy="no-referrer"
+                          className="w-10 h-14 rounded-md object-cover bg-zinc-900 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <p className="font-medium text-white truncate max-w-[220px]">
+                              {d.title}
+                            </p>
+                            {d.isFeatured && (
+                              <Star
+                                className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0"
+                                aria-label="Featured drama"
+                              />
+                            )}
+                          </div>
+                          {d.titleBn && (
+                            <p className="text-xs text-zinc-400 truncate max-w-[220px]">
+                              {d.titleBn}
+                            </p>
+                          )}
+                          <p className="text-[11px] text-zinc-500">
+                            Created {formatCreatedDate(d.createdAt)}
                           </p>
-                        )}
+                        </div>
                       </div>
-                    </div>
-                  </td>
-                  <td className="py-3 px-4 text-zinc-300 whitespace-nowrap">{d.category}</td>
-                  <td className="py-3 px-4 text-right font-mono-tabular text-zinc-300">
-                    {d.totalEpisodes}
-                  </td>
-                  <td className="py-3 px-4 whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={() => void handleTogglePublish(d)}
-                      className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg border transition-colors ${
-                        d.isPublished
-                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                          : 'border-zinc-700 bg-zinc-900 text-zinc-400'
-                      }`}
-                    >
-                      {d.isPublished ? (
-                        <>
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>Published</span>
-                        </>
-                      ) : (
-                        <>
-                          <EyeOff className="w-3.5 h-3.5" />
-                          <span>Draft</span>
-                        </>
-                      )}
-                    </button>
-                  </td>
-                  <td className="py-3 px-4 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center gap-2">
+                    </td>
+                    <td className="py-3 px-4 text-zinc-300 whitespace-nowrap">
+                      <p>{d.category}</p>
+                      <p className="text-xs text-zinc-500 font-mono-tabular">{d.releaseYear}</p>
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center text-xs font-medium px-2.5 py-1 rounded-lg border ${
+                          seriesStatus === 'Completed'
+                            ? 'border-sky-500/30 bg-sky-500/10 text-sky-300'
+                            : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                        }`}
+                      >
+                        {seriesStatus}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono-tabular text-zinc-200 whitespace-nowrap">
+                      {epCount}
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
                       <button
                         type="button"
-                        onClick={() => openEdit(d)}
-                        className="min-h-[36px] px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs text-zinc-200 inline-flex items-center gap-1.5"
+                        onClick={() => void handleTogglePublish(d)}
+                        className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg border transition-colors ${
+                          d.isPublished
+                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                            : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                        }`}
                       >
-                        <Edit2 className="w-3.5 h-3.5" />
-                        <span>Edit</span>
+                        {d.isPublished ? (
+                          <>
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Published</span>
+                          </>
+                        ) : (
+                          <>
+                            <EyeOff className="w-3.5 h-3.5" />
+                            <span>Draft</span>
+                          </>
+                        )}
                       </button>
-
-                      {confirmDeleteId === d.id ? (
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => void handleDelete(d.id)}
-                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-medium"
-                          >
-                            Confirm
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-zinc-800 text-zinc-300 text-xs"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
+                    </td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => setConfirmDeleteId(d.id)}
+                          onClick={() => onSelectDramaId(d.id)}
+                          className="min-h-[36px] px-3 py-1.5 rounded-lg bg-rose-600/15 hover:bg-rose-600/25 border border-rose-500/30 text-xs font-medium text-rose-300 inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          <Clapperboard className="w-3.5 h-3.5" />
+                          <span>Manage Episodes</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => openEdit(d)}
+                          className="min-h-[36px] px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs text-zinc-200 inline-flex items-center gap-1.5"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(d)}
                           aria-label={`Delete ${d.title}`}
                           className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-rose-950/60 border border-white/10 text-xs text-rose-400 inline-flex items-center"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
 
+      {/* Add / Edit Drama Modal */}
       {editing && (
         <div
           role="dialog"
@@ -335,6 +490,7 @@ export function AdminDramasPanel({
               <button
                 type="button"
                 onClick={() => setEditing(null)}
+                aria-label="Close modal"
                 className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5"
               >
                 <X className="w-5 h-5" />
@@ -349,7 +505,7 @@ export function AdminDramasPanel({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="block space-y-1.5 text-xs text-zinc-300">
-                <span>Title (English) *</span>
+                <span>Drama Title (English) *</span>
                 <input
                   required
                   maxLength={SCHEMA_LIMITS.TITLE_MAX}
@@ -366,7 +522,7 @@ export function AdminDramasPanel({
               </label>
 
               <label className="block space-y-1.5 text-xs text-zinc-300">
-                <span>Title (Bengali)</span>
+                <span>Drama Title (Bengali)</span>
                 <input
                   maxLength={SCHEMA_LIMITS.TITLE_MAX}
                   value={editing.titleBn}
@@ -376,7 +532,7 @@ export function AdminDramasPanel({
               </label>
 
               <label className="block space-y-1.5 text-xs text-zinc-300">
-                <span>Category *</span>
+                <span>Genre / Category *</span>
                 <select
                   value={editing.category}
                   onChange={(e) => setEditing({ ...editing, category: e.target.value })}
@@ -391,14 +547,17 @@ export function AdminDramasPanel({
               </label>
 
               <label className="block space-y-1.5 text-xs text-zinc-300">
-                <span>Slug *</span>
-                <input
-                  required
-                  maxLength={SCHEMA_LIMITS.SLUG_MAX}
-                  value={editing.slug}
-                  onChange={(e) => setEditing({ ...editing, slug: slugify(e.target.value) })}
-                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#09090B] border border-white/10 text-sm text-white font-mono-tabular"
-                />
+                <span>Status *</span>
+                <select
+                  value={editing.status}
+                  onChange={(e) =>
+                    setEditing({ ...editing, status: e.target.value as DramaStatus })
+                  }
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#09090B] border border-white/10 text-sm text-white"
+                >
+                  <option value="Ongoing">Ongoing</option>
+                  <option value="Completed">Completed</option>
+                </select>
               </label>
 
               <label className="block space-y-1.5 text-xs text-zinc-300">
@@ -416,6 +575,17 @@ export function AdminDramasPanel({
               </label>
 
               <label className="block space-y-1.5 text-xs text-zinc-300">
+                <span>Slug *</span>
+                <input
+                  required
+                  maxLength={SCHEMA_LIMITS.SLUG_MAX}
+                  value={editing.slug}
+                  onChange={(e) => setEditing({ ...editing, slug: slugify(e.target.value) })}
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#09090B] border border-white/10 text-sm text-white font-mono-tabular"
+                />
+              </label>
+
+              <label className="block space-y-1.5 text-xs text-zinc-300">
                 <span>Planned / Total Episodes</span>
                 <input
                   type="number"
@@ -428,17 +598,18 @@ export function AdminDramasPanel({
                   className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#09090B] border border-white/10 text-sm text-white font-mono-tabular"
                 />
               </label>
-            </div>
 
-            <label className="block space-y-1.5 text-xs text-zinc-300">
-              <span>Release Info (Optional, e.g. Season 1 · 4K)</span>
-              <input
-                maxLength={120}
-                value={editing.releaseInfo}
-                onChange={(e) => setEditing({ ...editing, releaseInfo: e.target.value })}
-                className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#09090B] border border-white/10 text-sm text-white"
-              />
-            </label>
+              <label className="block space-y-1.5 text-xs text-zinc-300">
+                <span>Release Info (Optional)</span>
+                <input
+                  maxLength={120}
+                  placeholder="e.g., Season 1 · 4K Master"
+                  value={editing.releaseInfo}
+                  onChange={(e) => setEditing({ ...editing, releaseInfo: e.target.value })}
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#09090B] border border-white/10 text-sm text-white"
+                />
+              </label>
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="block space-y-1.5 text-xs text-zinc-300">
@@ -465,10 +636,9 @@ export function AdminDramasPanel({
               </label>
             </div>
 
-            {/* Poster & Cover Upload + URL */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <label className="block text-xs text-zinc-300">Poster Image URL (3:4) *</label>
+                <label className="block text-xs text-zinc-300">Drama Poster Image URL (3:4) *</label>
                 <input
                   required
                   maxLength={SCHEMA_LIMITS.URL_MAX}
@@ -479,7 +649,7 @@ export function AdminDramasPanel({
                 <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs text-zinc-200 cursor-pointer">
                   <Upload className="w-3.5 h-3.5" />
                   <span>
-                    {uploadingField === 'poster' ? 'Uploading...' : 'Upload Poster to Storage'}
+                    {uploadingField === 'poster' ? 'Uploading...' : 'Upload Poster'}
                   </span>
                   <input
                     type="file"
@@ -491,7 +661,7 @@ export function AdminDramasPanel({
               </div>
 
               <div className="space-y-2">
-                <label className="block text-xs text-zinc-300">Cover Backdrop URL (16:9) *</label>
+                <label className="block text-xs text-zinc-300">Cover Image URL (16:9) *</label>
                 <input
                   required
                   maxLength={SCHEMA_LIMITS.URL_MAX}
@@ -502,7 +672,7 @@ export function AdminDramasPanel({
                 <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs text-zinc-200 cursor-pointer">
                   <Upload className="w-3.5 h-3.5" />
                   <span>
-                    {uploadingField === 'cover' ? 'Uploading...' : 'Upload Cover to Storage'}
+                    {uploadingField === 'cover' ? 'Uploading...' : 'Upload Cover'}
                   </span>
                   <input
                     type="file"
@@ -563,6 +733,46 @@ export function AdminDramasPanel({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Delete Drama Confirmation Dialog */}
+      {deleteTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-[#141418] border border-white/10 p-6 space-y-4">
+            <h3 className="text-lg font-semibold text-white">Delete Drama?</h3>
+            <p className="text-sm text-zinc-300 leading-relaxed">
+              Are you sure you want to delete{' '}
+              <span className="font-semibold text-white">{deleteTarget.title}</span>? This will also
+              remove{' '}
+              <span className="font-semibold text-rose-300">
+                {episodeCountByDrama.get(deleteTarget.id) || 0} associated episode(s)
+              </span>
+              . This action cannot be undone.
+            </p>
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-zinc-900 border border-white/10 text-sm text-zinc-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleConfirmDelete()}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-sm font-semibold"
+              >
+                {deleting ? 'Deleting...' : 'Delete Drama'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

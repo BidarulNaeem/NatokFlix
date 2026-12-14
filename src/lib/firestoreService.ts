@@ -42,6 +42,7 @@ interface ServerDramaDTO {
   coverUrl: string;
   releaseYear: number;
   releaseInfo?: string;
+  status?: 'Ongoing' | 'Completed';
   totalEpisodes: number;
   isTrending: boolean;
   isFeatured: boolean;
@@ -56,11 +57,14 @@ interface ServerEpisodeDTO {
   dramaId: string;
   dramaTitle: string;
   dramaPosterUrl?: string;
+  thumbnailUrl?: string;
   episodeNumber: number;
   title: string;
   titleBn?: string;
   description?: string;
-  youtubeUrl: string;
+  embedUrl?: string;
+  embedProvider?: string;
+  youtubeUrl?: string;
   durationSeconds: number;
   isFree: boolean;
   isPublished: boolean;
@@ -117,6 +121,23 @@ function toMillis(ts?: Timestamp | Date | null): number {
   return 0;
 }
 
+function normalizeDrama(d: Drama): Drama {
+  return {
+    ...d,
+    status: d.status === 'Completed' ? 'Completed' : 'Ongoing',
+  };
+}
+
+function normalizeEpisode(e: Episode): Episode {
+  return {
+    ...e,
+    thumbnailUrl: e.thumbnailUrl || '',
+    embedUrl: e.embedUrl || '',
+    embedProvider: e.embedProvider || '',
+    youtubeUrl: e.youtubeUrl || '',
+  };
+}
+
 function mapServerDrama(d: ServerDramaDTO): Drama {
   return {
     id: d.id,
@@ -130,6 +151,7 @@ function mapServerDrama(d: ServerDramaDTO): Drama {
     coverUrl: d.coverUrl,
     releaseYear: d.releaseYear,
     releaseInfo: d.releaseInfo || '',
+    status: d.status === 'Completed' ? 'Completed' : 'Ongoing',
     totalEpisodes: d.totalEpisodes,
     isTrending: d.isTrending,
     isFeatured: d.isFeatured,
@@ -146,11 +168,14 @@ function mapServerEpisode(e: ServerEpisodeDTO): Episode {
     dramaId: e.dramaId,
     dramaTitle: e.dramaTitle,
     dramaPosterUrl: e.dramaPosterUrl || '',
+    thumbnailUrl: e.thumbnailUrl || '',
     episodeNumber: e.episodeNumber,
     title: e.title,
     titleBn: e.titleBn || '',
     description: e.description || '',
-    youtubeUrl: e.youtubeUrl,
+    embedUrl: e.embedUrl || '',
+    embedProvider: e.embedProvider || '',
+    youtubeUrl: e.youtubeUrl || '',
     durationSeconds: e.durationSeconds,
     isFree: e.isFree,
     isPublished: e.isPublished,
@@ -222,7 +247,9 @@ async function fetchPublishedFirestoreDramasSafe(maxResults = 60): Promise<Drama
       limit(maxResults),
     );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Drama, 'id'>) }));
+    return snap.docs.map((d) =>
+      normalizeDrama({ id: d.id, ...(d.data() as Omit<Drama, 'id'>) }),
+    );
   } catch {
     return [];
   }
@@ -242,7 +269,9 @@ async function fetchPublishedFirestoreEpisodesSafe(
         )
       : query(collection(db, 'episodes'), where('isPublished', '==', true), limit(maxResults));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Episode, 'id'>) }));
+    return snap.docs.map((d) =>
+      normalizeEpisode({ id: d.id, ...(d.data() as Omit<Episode, 'id'>) }),
+    );
   } catch {
     return [];
   }
@@ -353,7 +382,7 @@ export async function fetchPublishedDramaById(dramaId: string): Promise<Drama | 
     if (!snap.exists()) return null;
     const data = snap.data() as Omit<Drama, 'id'>;
     if (!data.isPublished) return null;
-    return { id: snap.id, ...data };
+    return normalizeDrama({ id: snap.id, ...data });
   } catch {
     return null;
   }
@@ -552,6 +581,13 @@ export async function fetchAdminDashboardCounts(): Promise<{
   };
 }
 
+export async function fetchAllowedEmbedDomainsAdmin(): Promise<string[]> {
+  const res = await adminApiRequest<{ allowedDomains: string[] }>('/api/admin/embed-config', {
+    method: 'GET',
+  });
+  return Array.isArray(res.allowedDomains) ? res.allowedDomains : [];
+}
+
 export async function saveDramaAdmin(
   input: Omit<Drama, 'id' | 'createdAt' | 'updatedAt' | 'createdBy'> & { id?: string },
   _adminUsername?: string,
@@ -570,6 +606,7 @@ export async function saveDramaAdmin(
       coverUrl: input.coverUrl.trim().slice(0, SCHEMA_LIMITS.URL_MAX),
       releaseYear: Math.min(2100, Math.max(1980, Math.floor(Number(input.releaseYear) || 2026))),
       releaseInfo: (input.releaseInfo || '').trim().slice(0, 120),
+      status: input.status === 'Completed' ? 'Completed' : 'Ongoing',
       totalEpisodes: Math.min(1000, Math.max(0, Math.floor(Number(input.totalEpisodes) || 0))),
       isTrending: Boolean(input.isTrending),
       isFeatured: Boolean(input.isFeatured),
@@ -598,11 +635,14 @@ export async function saveEpisodeAdmin(
       dramaId: input.dramaId,
       dramaTitle: input.dramaTitle.trim().slice(0, SCHEMA_LIMITS.TITLE_MAX),
       dramaPosterUrl: (input.dramaPosterUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX),
+      thumbnailUrl: (input.thumbnailUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX),
       episodeNumber: Math.min(1000, Math.max(1, Math.floor(Number(input.episodeNumber) || 1))),
       title: input.title.trim().slice(0, SCHEMA_LIMITS.EPISODE_TITLE_MAX),
       titleBn: (input.titleBn || '').trim().slice(0, SCHEMA_LIMITS.EPISODE_TITLE_MAX),
       description: (input.description || '').trim().slice(0, SCHEMA_LIMITS.EPISODE_DESC_MAX),
-      youtubeUrl: input.youtubeUrl.trim().slice(0, SCHEMA_LIMITS.YOUTUBE_URL_MAX),
+      embedCode: (input.embedCode || '').trim().slice(0, SCHEMA_LIMITS.EMBED_CODE_MAX),
+      embedUrl: (input.embedUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX),
+      youtubeUrl: (input.youtubeUrl || '').trim().slice(0, SCHEMA_LIMITS.YOUTUBE_URL_MAX),
       durationSeconds: Math.min(86400, Math.max(0, Math.floor(Number(input.durationSeconds) || 0))),
       isFree: Boolean(input.isFree),
       isPublished: Boolean(input.isPublished),
@@ -621,17 +661,23 @@ export async function deleteEpisodeAdmin(episodeId: string): Promise<void> {
   });
 }
 
-export async function reorderEpisodesAdmin(orderedEpisodes: Episode[]): Promise<void> {
+export async function reorderEpisodesAdmin(
+  orderedEpisodes: Episode[],
+  dramaId?: string,
+): Promise<void> {
   const payload = orderedEpisodes.map((ep, idx) => ({
     id: ep.id,
     dramaId: ep.dramaId,
     dramaTitle: ep.dramaTitle,
     dramaPosterUrl: ep.dramaPosterUrl || '',
+    thumbnailUrl: ep.thumbnailUrl || '',
     episodeNumber: idx + 1,
     title: ep.title,
     titleBn: ep.titleBn || '',
     description: ep.description || '',
-    youtubeUrl: ep.youtubeUrl,
+    embedUrl: ep.embedUrl || '',
+    embedProvider: ep.embedProvider || '',
+    youtubeUrl: ep.youtubeUrl || '',
     durationSeconds: ep.durationSeconds,
     isFree: ep.isFree,
     isPublished: ep.isPublished,
@@ -642,7 +688,7 @@ export async function reorderEpisodesAdmin(orderedEpisodes: Episode[]): Promise<
 
   await adminApiRequest<{ ok: boolean }>('/api/admin/episodes/reorder', {
     method: 'POST',
-    body: JSON.stringify({ episodes: payload }),
+    body: JSON.stringify({ dramaId, episodes: payload }),
   });
 }
 

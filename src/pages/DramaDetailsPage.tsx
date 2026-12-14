@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, Film, Lock, Play, Unlock } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { EpisodeEmbedPlayer } from '../components/EpisodeEmbedPlayer';
 import { UnlockEpisodeModal } from '../components/UnlockEpisodeModal';
-import { YouTubeEpisodePlayer } from '../components/YouTubeEpisodePlayer';
 import { useApp } from '../contexts/AppContext';
 import {
   fetchActiveAdCampaigns,
@@ -46,15 +46,18 @@ export function DramaDetailsPage() {
           setError('Drama not found or currently unpublished.');
           return;
         }
+        const scopedEpisodes = epList
+          .filter((e) => e.dramaId === dramaId)
+          .sort((a, b) => a.episodeNumber - b.episodeNumber);
         setDrama(dramaDoc);
-        setEpisodes(epList);
+        setEpisodes(scopedEpisodes);
         setCampaigns(campList);
 
         const requestedEpId = searchParams.get('ep');
-        if (requestedEpId && epList.some((e) => e.id === requestedEpId)) {
+        if (requestedEpId && scopedEpisodes.some((e) => e.id === requestedEpId)) {
           setActiveEpisodeId(requestedEpId);
-        } else if (epList.length > 0) {
-          setActiveEpisodeId(epList[0].id);
+        } else if (scopedEpisodes.length > 0) {
+          setActiveEpisodeId(scopedEpisodes[0].id);
         }
       } catch (err) {
         if (!cancelled) {
@@ -184,6 +187,16 @@ export function DramaDetailsPage() {
                 <p className="text-xs sm:text-sm text-zinc-400 flex flex-wrap items-center gap-2 tabular-nums">
                   <span className="text-rose-400 font-medium">{drama.category}</span>
                   <span aria-hidden="true">·</span>
+                  <span
+                    className={
+                      drama.status === 'Completed' ? 'text-sky-300 font-medium' : 'text-amber-300 font-medium'
+                    }
+                  >
+                    {drama.status === 'Completed'
+                      ? t(language, 'statusCompleted')
+                      : t(language, 'statusOngoing')}
+                  </span>
+                  <span aria-hidden="true">·</span>
                   <span>{drama.releaseInfo || drama.releaseYear}</span>
                   <span aria-hidden="true">·</span>
                   <span>
@@ -210,7 +223,7 @@ export function DramaDetailsPage() {
         <div className="lg:col-span-2 space-y-4">
           {activeEpisode ? (
             <>
-              <YouTubeEpisodePlayer
+              <EpisodeEmbedPlayer
                 episode={activeEpisode}
                 isLocked={activeEpisodeLocked}
                 onRequestUnlock={() => setUnlockTargetEpisode(activeEpisode)}
@@ -325,17 +338,31 @@ export function DramaDetailsPage() {
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 font-mono-tabular text-xs font-semibold ${
-                        isSelected ? 'bg-rose-600 text-white' : 'bg-zinc-900 text-zinc-300'
-                      }`}
-                    >
-                      {isSelected && unlocked ? (
-                        <Play className="w-4 h-4 fill-current" />
-                      ) : (
-                        ep.episodeNumber
-                      )}
-                    </div>
+                    {ep.thumbnailUrl ? (
+                      <div className="relative w-14 h-9 rounded-lg overflow-hidden bg-zinc-900 shrink-0 border border-white/10">
+                        <img
+                          src={ep.thumbnailUrl}
+                          alt={epTitle}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                        <span className="absolute bottom-0.5 left-0.5 px-1 rounded bg-black/75 text-[10px] font-mono-tabular text-white">
+                          {ep.episodeNumber}
+                        </span>
+                      </div>
+                    ) : (
+                      <div
+                        className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 font-mono-tabular text-xs font-semibold ${
+                          isSelected ? 'bg-rose-600 text-white' : 'bg-zinc-900 text-zinc-300'
+                        }`}
+                      >
+                        {isSelected && unlocked ? (
+                          <Play className="w-4 h-4 fill-current" />
+                        ) : (
+                          ep.episodeNumber
+                        )}
+                      </div>
+                    )}
                     <div className="min-w-0">
                       <p className="text-sm font-medium truncate">{epTitle}</p>
                       <p className="text-xs text-zinc-400 flex items-center gap-1.5 tabular-nums mt-0.5">

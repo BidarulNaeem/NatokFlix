@@ -40,9 +40,11 @@ import {
   upsertEpisodeInStore,
   type ServerAdCampaign,
   type ServerDrama,
+  type ServerDramaStatus,
   type ServerEpisode,
   type ServerWebsiteSettings,
 } from './catalogStore.js';
+import { getAllowedEmbedDomains, sanitizeEmbedInput } from './embedSanitizer.js';
 
 function resolveViewerKey(req: AuthenticatedRequest, clientSessionKey?: unknown): string {
   if (req.authUser?.uid) {
@@ -222,6 +224,12 @@ export function createApiApp(): express.Express {
     res.json(getAdIntegrationDiagnostics());
   });
 
+  app.get('/api/admin/embed-config', requireAdminSession, (_req, res) => {
+    res.json({
+      allowedDomains: getAllowedEmbedDomains(),
+    });
+  });
+
   app.get('/api/admin/catalog', requireAdminSession, (_req, res) => {
     res.json(getAdminCatalogView());
   });
@@ -259,6 +267,8 @@ export function createApiApp(): express.Express {
     const id = isValidId(body.id) ? body.id : `drama_${crypto.randomUUID().slice(0, 12)}`;
     const now = Date.now();
     const existing = getAdminCatalogView().dramas.find((d) => d.id === id);
+    const status: ServerDramaStatus =
+      body.status === 'Completed' ? 'Completed' : 'Ongoing';
 
     const saved: ServerDrama = {
       id,
@@ -274,6 +284,7 @@ export function createApiApp(): express.Express {
       releaseYear: Math.min(2100, Math.max(1980, Math.floor(Number(body.releaseYear) || 2026))),
       releaseInfo:
         typeof body.releaseInfo === 'string' ? body.releaseInfo.trim().slice(0, 120) : '',
+      status,
       totalEpisodes: Math.min(1000, Math.max(0, Math.floor(Number(body.totalEpisodes) || 0))),
       isTrending: Boolean(body.isTrending),
       isFeatured: Boolean(body.isFeatured),
@@ -302,11 +313,28 @@ export function createApiApp(): express.Express {
     const dramaTitle =
       typeof body.dramaTitle === 'string' ? body.dramaTitle.trim().slice(0, 140) : '';
     const title = typeof body.title === 'string' ? body.title.trim().slice(0, 160) : '';
-    const youtubeUrl =
-      typeof body.youtubeUrl === 'string' ? body.youtubeUrl.trim().slice(0, 500) : '';
 
-    if (!isValidId(dramaId) || !dramaTitle || !title || !isSafeExternalHttpUrl(youtubeUrl)) {
-      res.status(400).json({ error: 'Valid dramaId, title, and YouTube URL are required.' });
+    if (!isValidId(dramaId) || !dramaTitle || !title) {
+      res.status(400).json({ error: 'Valid dramaId, dramaTitle, and episode title are required.' });
+      return;
+    }
+
+    const hasEmbedCode = typeof body.embedCode === 'string' && body.embedCode.trim().length > 0;
+    const rawEmbedSource = hasEmbedCode
+      ? body.embedCode
+      : typeof body.embedUrl === 'string' && body.embedUrl.trim()
+        ? body.embedUrl
+        : body.youtubeUrl;
+
+    const sanitized = sanitizeEmbedInput(rawEmbedSource, { requireIframeTag: hasEmbedCode });
+    if (!sanitized.ok) {
+      res.status(400).json({ error: sanitized.error });
+      return;
+    }
+
+    const rawThumbnail = typeof body.thumbnailUrl === 'string' ? body.thumbnailUrl.trim() : '';
+    if (rawThumbnail && !isSafeCatalogAssetUrl(rawThumbnail)) {
+      res.status(400).json({ error: 'Episode thumbnail URL must be a valid image URL.' });
       return;
     }
 
@@ -321,12 +349,15 @@ export function createApiApp(): express.Express {
       dramaPosterUrl: isSafeCatalogAssetUrl(body.dramaPosterUrl)
         ? body.dramaPosterUrl.trim()
         : '',
+      thumbnailUrl: rawThumbnail.slice(0, 1000),
       episodeNumber: Math.min(1000, Math.max(1, Math.floor(Number(body.episodeNumber) || 1))),
       title,
       titleBn: typeof body.titleBn === 'string' ? body.titleBn.trim().slice(0, 160) : '',
       description:
         typeof body.description === 'string' ? body.description.trim().slice(0, 1500) : '',
-      youtubeUrl,
+      embedUrl: sanitized.embedUrl,
+      embedProvider: sanitized.embedProvider,
+      youtubeUrl: sanitized.youtubeUrl,
       durationSeconds: Math.min(
         86400,
         Math.max(0, Math.floor(Number(body.durationSeconds) || 0)),
@@ -343,12 +374,19 @@ export function createApiApp(): express.Express {
   });
 
   app.post('/api/admin/episodes/reorder', requireAdminSession, (req, res) => {
-    const body = (req.body || {}) as { episodes?: ServerEpisode[] };
+    const body = (req.body || {}) as { dramaId?: string; episodes?: ServerEpisode[] };
     if (!Array.isArray(body.episodes)) {
       res.status(400).json({ error: 'Episodes array required.' });
       return;
     }
-    reorderEpisodesInStore(body.episodes);
+    if (body.dramaId && !isValidId(body.dramaId)) {
+      res.status(400).json({ error: 'Invalid dramaId.' });
+      return;
+    }
+    const filtered = body.dramaId
+      ? body.episodes.filter((ep) => ep && ep.dramaId === body.dramaId && isValidId(ep.id))
+      : body.episodes.filter((ep) => ep && isValidId(ep.id));
+    reorderEpisodesInStore(filtered);
     res.json({ ok: true });
   });
 
@@ -479,6 +517,7 @@ export function createApiApp(): express.Express {
         coverUrl: '/src/assets/images/hero_cinema_backdrop_1797170531642.jpg',
         releaseYear: 2026,
         releaseInfo: 'Season 1 · Bangla & English Subtitles',
+        status: 'Completed',
         totalEpisodes: 3,
         isTrending: true,
         isFeatured: true,
@@ -501,6 +540,7 @@ export function createApiApp(): express.Express {
         coverUrl: '/src/assets/images/hero_cinema_backdrop_1797170531642.jpg',
         releaseYear: 2026,
         releaseInfo: 'Mini Series · 4K Master',
+        status: 'Ongoing',
         totalEpisodes: 2,
         isTrending: true,
         isFeatured: false,
@@ -523,6 +563,7 @@ export function createApiApp(): express.Express {
         coverUrl: '/src/assets/images/hero_cinema_backdrop_1797170531642.jpg',
         releaseYear: 2025,
         releaseInfo: 'Critics Selection',
+        status: 'Completed',
         totalEpisodes: 1,
         isTrending: false,
         isFeatured: false,
@@ -545,6 +586,7 @@ export function createApiApp(): express.Express {
         coverUrl: '/src/assets/images/hero_cinema_backdrop_1797170531642.jpg',
         releaseYear: 2026,
         releaseInfo: 'Limited Thriller',
+        status: 'Ongoing',
         totalEpisodes: 1,
         isTrending: true,
         isFeatured: false,
@@ -565,11 +607,14 @@ export function createApiApp(): express.Express {
         dramaId: 'drama_monsoon_letters',
         dramaTitle: 'Monsoon Letters',
         dramaPosterUrl: '/src/assets/images/drama_poster_monsoon_1797170531356.jpg',
+        thumbnailUrl: '',
         episodeNumber: 1,
         title: 'The Unmailed Envelope',
         titleBn: 'না পাঠানো খাম',
         description: 'An unexpected downpour brings Arko back to the Nilkhet bookstall.',
-        youtubeUrl: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
+        embedUrl: 'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ',
+        embedProvider: 'www.youtube-nocookie.com',
+        youtubeUrl: 'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ',
         durationSeconds: 596,
         isFree: true,
         isPublished: true,
@@ -582,11 +627,14 @@ export function createApiApp(): express.Express {
         dramaId: 'drama_monsoon_letters',
         dramaTitle: 'Monsoon Letters',
         dramaPosterUrl: '/src/assets/images/drama_poster_monsoon_1797170531356.jpg',
+        thumbnailUrl: '',
         episodeNumber: 2,
         title: 'Rain Over Old Dhaka',
         titleBn: 'পুরান ঢাকার বৃষ্টি',
         description: 'Meera discovers the date stamped on the third letter.',
-        youtubeUrl: 'https://www.youtube.com/watch?v=YE7VzlLtp-4',
+        embedUrl: 'https://www.youtube-nocookie.com/embed/YE7VzlLtp-4',
+        embedProvider: 'www.youtube-nocookie.com',
+        youtubeUrl: 'https://www.youtube-nocookie.com/embed/YE7VzlLtp-4',
         durationSeconds: 596,
         isFree: false,
         isPublished: true,
@@ -599,11 +647,14 @@ export function createApiApp(): express.Express {
         dramaId: 'drama_monsoon_letters',
         dramaTitle: 'Monsoon Letters',
         dramaPosterUrl: '/src/assets/images/drama_poster_monsoon_1797170531356.jpg',
+        thumbnailUrl: '',
         episodeNumber: 3,
         title: 'Before the Last Ferry',
         titleBn: 'শেষ ফেরির আগে',
         description: 'Season finale under the Sadarghat evening lights.',
-        youtubeUrl: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
+        embedUrl: 'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ',
+        embedProvider: 'www.youtube-nocookie.com',
+        youtubeUrl: 'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ',
         durationSeconds: 596,
         isFree: false,
         isPublished: true,
@@ -616,11 +667,14 @@ export function createApiApp(): express.Express {
         dramaId: 'drama_midnight_rooftop',
         dramaTitle: 'Midnight at Dhanmondi',
         dramaPosterUrl: '/src/assets/images/drama_poster_midnight_1797170531607.jpg',
+        thumbnailUrl: '',
         episodeNumber: 1,
         title: 'Static on Frequency 98',
         titleBn: 'ফ্রিকোয়েন্সি ৯৮',
         description: 'The first anonymous call interrupts the midnight broadcast.',
-        youtubeUrl: 'https://www.youtube.com/watch?v=YE7VzlLtp-4',
+        embedUrl: 'https://www.youtube-nocookie.com/embed/YE7VzlLtp-4',
+        embedProvider: 'www.youtube-nocookie.com',
+        youtubeUrl: 'https://www.youtube-nocookie.com/embed/YE7VzlLtp-4',
         durationSeconds: 596,
         isFree: true,
         isPublished: true,
@@ -633,11 +687,14 @@ export function createApiApp(): express.Express {
         dramaId: 'drama_midnight_rooftop',
         dramaTitle: 'Midnight at Dhanmondi',
         dramaPosterUrl: '/src/assets/images/drama_poster_midnight_1797170531607.jpg',
+        thumbnailUrl: '',
         episodeNumber: 2,
         title: 'The Morning Edition',
         titleBn: 'ভোরের সংস্করণ',
         description: 'Every detail from the caller appears in print.',
-        youtubeUrl: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
+        embedUrl: 'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ',
+        embedProvider: 'www.youtube-nocookie.com',
+        youtubeUrl: 'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ',
         durationSeconds: 596,
         isFree: false,
         isPublished: true,

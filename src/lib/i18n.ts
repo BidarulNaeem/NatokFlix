@@ -41,6 +41,8 @@ const translations = {
     noResults: 'No matching dramas or episodes found.',
     languageToggle: 'বাংলা',
     continueWatching: 'Resume',
+    statusOngoing: 'Ongoing',
+    statusCompleted: 'Completed',
     footerRights: 'All rights reserved.',
   },
   bn: {
@@ -83,6 +85,8 @@ const translations = {
     noResults: 'কোনো নাটক বা পর্ব খুঁজে পাওয়া যায়নি।',
     languageToggle: 'English',
     continueWatching: 'চালিয়ে যান',
+    statusOngoing: 'চলমান',
+    statusCompleted: 'সমাপ্ত',
     footerRights: 'সর্বস্বত্ব সংরক্ষিত।',
   },
 } as const;

@@ -61,9 +61,9 @@ export function LatestEpisodesPage() {
                 className="group flex items-center gap-4 p-3.5 rounded-xl bg-[#141418] border border-white/10 hover:border-white/25 transition-colors"
               >
                 <div className="w-16 h-22 rounded-lg overflow-hidden bg-zinc-900 shrink-0">
-                  {ep.dramaPosterUrl ? (
+                  {ep.thumbnailUrl || ep.dramaPosterUrl ? (
                     <img
-                      src={ep.dramaPosterUrl}
+                      src={ep.thumbnailUrl || ep.dramaPosterUrl}
                       alt={ep.dramaTitle}
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"

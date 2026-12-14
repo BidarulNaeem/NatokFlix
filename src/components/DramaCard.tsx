@@ -54,7 +54,11 @@ export function DramaCard({ drama }: { drama: Drama }) {
             {drama.totalEpisodes} {t(language, 'episodesLabel')}
           </span>
           <span aria-hidden="true">·</span>
-          <span>{drama.releaseYear}</span>
+          <span>
+            {drama.status === 'Completed'
+              ? t(language, 'statusCompleted')
+              : t(language, 'statusOngoing')}
+          </span>
         </p>
       </div>
     </Link>

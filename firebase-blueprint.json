@@ -84,6 +84,11 @@
           "type": "string",
           "maxLength": 120
         },
+        "status": {
+          "type": "string",
+          "enum": ["Ongoing", "Completed"],
+          "description": "Release status of the drama series."
+        },
         "totalEpisodes": {
           "type": "integer"
         },
@@ -130,7 +135,7 @@
     },
     "Episode": {
       "title": "Episode",
-      "description": "Individual episode linked to a drama with YouTube Unlisted embed URL and lock configuration.",
+      "description": "Individual episode linked to a drama with sanitized HTTPS video embed URL, optional thumbnail, and lock configuration.",
       "type": "object",
       "properties": {
         "dramaId": {
@@ -145,6 +150,10 @@
           "maxLength": 140
         },
         "dramaPosterUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "thumbnailUrl": {
           "type": "string",
           "maxLength": 1000
         },
@@ -164,9 +173,17 @@
           "type": "string",
           "maxLength": 1500
         },
-        "youtubeUrl": {
+        "embedUrl": {
           "type": "string",
           "minLength": 1,
+          "maxLength": 1000
+        },
+        "embedProvider": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "youtubeUrl": {
+          "type": "string",
           "maxLength": 500
         },
         "durationSeconds": {
@@ -196,7 +213,6 @@
         "dramaTitle",
         "episodeNumber",
         "title",
-        "youtubeUrl",
         "durationSeconds",
         "isFree",
         "isPublished",

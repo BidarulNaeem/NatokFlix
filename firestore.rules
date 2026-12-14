@@ -41,7 +41,12 @@ service cloud.firestore {
 
     function isValidUrlString(val, maxLen) {
       return val is string && val.size() >= 1 && val.size() <= maxLen &&
-        (val.matches('^https?://.*') || val.matches('^/src/assets/.*'));
+        (val.matches('^https?://.*') || val.matches('^/src/assets/.*') || val.matches('^/uploads/.*'));
+    }
+
+    function isValidHttpsUrlString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen &&
+        val.matches('^https://.*');
     }
 
     // --- Validation Blueprints ---
@@ -63,7 +68,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'title', 'titleBn', 'slug', 'description', 'descriptionBn', 'category',
-          'posterUrl', 'coverUrl', 'releaseYear', 'releaseInfo', 'totalEpisodes',
+          'posterUrl', 'coverUrl', 'releaseYear', 'releaseInfo', 'status', 'totalEpisodes',
           'isTrending', 'isFeatured', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
         ]) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
@@ -76,6 +81,7 @@ service cloud.firestore {
         isValidUrlString(data.coverUrl, 1000) &&
         data.releaseYear is int && data.releaseYear >= 1980 && data.releaseYear <= 2100 &&
         (!('releaseInfo' in data) || (data.releaseInfo is string && data.releaseInfo.size() <= 120)) &&
+        (!('status' in data) || (data.status in ['Ongoing', 'Completed'])) &&
         data.totalEpisodes is int && data.totalEpisodes >= 0 && data.totalEpisodes <= 1000 &&
         data.isTrending is bool &&
         data.isFeatured is bool &&
@@ -87,22 +93,27 @@ service cloud.firestore {
 
     function isValidEpisode(data) {
       return data.keys().hasAll([
-          'dramaId', 'dramaTitle', 'episodeNumber', 'title', 'youtubeUrl',
+          'dramaId', 'dramaTitle', 'episodeNumber', 'title',
           'durationSeconds', 'isFree', 'isPublished', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'dramaId', 'dramaTitle', 'dramaPosterUrl', 'episodeNumber', 'title',
-          'titleBn', 'description', 'youtubeUrl', 'durationSeconds', 'isFree',
-          'isPublished', 'adCampaignId', 'createdAt', 'updatedAt'
+          'dramaId', 'dramaTitle', 'dramaPosterUrl', 'thumbnailUrl', 'episodeNumber', 'title',
+          'titleBn', 'description', 'embedUrl', 'embedProvider', 'youtubeUrl',
+          'durationSeconds', 'isFree', 'isPublished', 'adCampaignId', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.dramaId) &&
         data.dramaTitle is string && data.dramaTitle.size() >= 1 && data.dramaTitle.size() <= 140 &&
         (!('dramaPosterUrl' in data) || (data.dramaPosterUrl is string && data.dramaPosterUrl.size() <= 1000)) &&
+        (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 1000 && (data.thumbnailUrl.size() == 0 || isValidUrlString(data.thumbnailUrl, 1000)))) &&
         data.episodeNumber is int && data.episodeNumber >= 1 && data.episodeNumber <= 1000 &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
         (!('titleBn' in data) || (data.titleBn is string && data.titleBn.size() <= 160)) &&
         (!('description' in data) || (data.description is string && data.description.size() <= 1500)) &&
-        isValidUrlString(data.youtubeUrl, 500) &&
+        (!('embedUrl' in data) || isValidHttpsUrlString(data.embedUrl, 1000)) &&
+        (!('embedProvider' in data) || (data.embedProvider is string && data.embedProvider.size() <= 120)) &&
+        (!('youtubeUrl' in data) || (data.youtubeUrl is string && data.youtubeUrl.size() <= 500 && (data.youtubeUrl.size() == 0 || isValidUrlString(data.youtubeUrl, 500)))) &&
+        (('embedUrl' in data && data.embedUrl is string && data.embedUrl.size() >= 1) ||
+         ('youtubeUrl' in data && data.youtubeUrl is string && data.youtubeUrl.size() >= 1)) &&
         data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
         data.isFree is bool &&
         data.isPublished is bool &&
@@ -209,7 +220,7 @@ service cloud.firestore {
         isValidTimestamp(incoming().updatedAt) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'titleBn', 'slug', 'description', 'descriptionBn', 'category',
-          'posterUrl', 'coverUrl', 'releaseYear', 'releaseInfo', 'totalEpisodes',
+          'posterUrl', 'coverUrl', 'releaseYear', 'releaseInfo', 'status', 'totalEpisodes',
           'isTrending', 'isFeatured', 'isPublished', 'updatedAt'
         ]);
       allow delete: if isValidId(dramaId) && isAdmin();
@@ -226,9 +237,9 @@ service cloud.firestore {
         isValidTimestamp(incoming().updatedAt) &&
         exists(/databases/$(database)/documents/dramas/$(incoming().dramaId)) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'dramaId', 'dramaTitle', 'dramaPosterUrl', 'episodeNumber', 'title',
-          'titleBn', 'description', 'youtubeUrl', 'durationSeconds', 'isFree',
-          'isPublished', 'adCampaignId', 'updatedAt'
+          'dramaId', 'dramaTitle', 'dramaPosterUrl', 'thumbnailUrl', 'episodeNumber', 'title',
+          'titleBn', 'description', 'embedUrl', 'embedProvider', 'youtubeUrl',
+          'durationSeconds', 'isFree', 'isPublished', 'adCampaignId', 'updatedAt'
         ]);
       allow delete: if isValidId(episodeId) && isAdmin();
     }

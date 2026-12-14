@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+export type ServerDramaStatus = 'Ongoing' | 'Completed';
+
 export interface ServerDrama {
   id: string;
   title: string;
@@ -15,6 +17,7 @@ export interface ServerDrama {
   coverUrl: string;
   releaseYear: number;
   releaseInfo?: string;
+  status?: ServerDramaStatus;
   totalEpisodes: number;
   isTrending: boolean;
   isFeatured: boolean;
@@ -29,11 +32,14 @@ export interface ServerEpisode {
   dramaId: string;
   dramaTitle: string;
   dramaPosterUrl?: string;
+  thumbnailUrl?: string;
   episodeNumber: number;
   title: string;
   titleBn?: string;
   description?: string;
-  youtubeUrl: string;
+  embedUrl?: string;
+  embedProvider?: string;
+  youtubeUrl?: string;
   durationSeconds: number;
   isFree: boolean;
   isPublished: boolean;
@@ -219,8 +225,14 @@ export function reorderEpisodesInStore(orderedEpisodes: ServerEpisode[]): void {
   const store = readCatalogStore();
   const now = Date.now();
   orderedEpisodes.forEach((ep, idx) => {
+    const existing = store.episodes[ep.id];
     store.episodes[ep.id] = {
+      ...(existing || {}),
       ...ep,
+      embedUrl: existing?.embedUrl || ep.embedUrl || '',
+      embedProvider: existing?.embedProvider || ep.embedProvider || '',
+      thumbnailUrl: ep.thumbnailUrl ?? existing?.thumbnailUrl ?? '',
+      youtubeUrl: existing?.youtubeUrl ?? ep.youtubeUrl ?? '',
       episodeNumber: idx + 1,
       updatedAtMs: now,
     };

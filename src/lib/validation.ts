@@ -9,6 +9,7 @@ export const SCHEMA_LIMITS = {
   EPISODE_DESC_MAX: 1500,
   CATEGORY_MAX: 60,
   URL_MAX: 1000,
+  EMBED_CODE_MAX: 4000,
   YOUTUBE_URL_MAX: 500,
   CAMPAIGN_NAME_MAX: 120,
   PROVIDER_MAX: 60,
@@ -18,6 +19,36 @@ export const SCHEMA_LIMITS = {
   SEO_DESC_MAX: 320,
   CATEGORIES_MAX_COUNT: 25,
 };
+
+export const DEFAULT_ALLOWED_EMBED_DOMAINS = [
+  'youtube.com',
+  'www.youtube.com',
+  'youtube-nocookie.com',
+  'www.youtube-nocookie.com',
+  'youtu.be',
+  'player.vimeo.com',
+  'vimeo.com',
+  'dailymotion.com',
+  'www.dailymotion.com',
+  'geo.dailymotion.com',
+  'drive.google.com',
+  'streamable.com',
+  'iframe.mediadelivery.net',
+  'player.twitch.tv',
+  'www.loom.com',
+  'loom.com',
+  'fast.wistia.net',
+  'fast.wistia.com',
+  'rumble.com',
+  'odysee.com',
+  'ok.ru',
+  'vk.com',
+  'bitchute.com',
+  'www.bitchute.com',
+  'play.vidyard.com',
+  'iframe.videodelivery.net',
+  'stream.mux.com',
+];
 
 export function isValidId(value: string): boolean {
   return value.length >= 1 && value.length <= SCHEMA_LIMITS.ID_MAX && SCHEMA_LIMITS.ID_PATTERN.test(value);
@@ -104,7 +135,194 @@ export function extractYouTubeVideoId(rawUrl: string): string | null {
 export function toYouTubeEmbedUrl(rawUrl: string): string | null {
   const id = extractYouTubeVideoId(rawUrl);
   if (!id) return null;
-  return `https://www.youtube.com/embed/${id}`;
+  return `https://www.youtube-nocookie.com/embed/${id}`;
+}
+
+function matchesAllowlist(hostname: string, allowlist: string[]): boolean {
+  const host = hostname.toLowerCase();
+  return allowlist.some((pattern) => {
+    const clean = pattern.trim().toLowerCase();
+    if (!clean) return false;
+    if (clean.startsWith('*.')) {
+      const suffix = clean.slice(2);
+      return host === suffix || host.endsWith(`.${suffix}`);
+    }
+    return host === clean;
+  });
+}
+
+export function parseAndValidateIframeEmbed(
+  rawInput: string,
+  allowedDomains: string[] = DEFAULT_ALLOWED_EMBED_DOMAINS,
+): { ok: true; embedUrl: string; embedProvider: string } | { ok: false; error: string } {
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'Video embed code is required.' };
+  }
+  if (trimmed.length > SCHEMA_LIMITS.EMBED_CODE_MAX) {
+    return { ok: false, error: 'Embed code exceeds the 4000-character limit.' };
+  }
+  if (/<script\b|<\/script/i.test(trimmed)) {
+    return { ok: false, error: 'Script tags are not permitted in embed code.' };
+  }
+  if (/\bon[a-z]+\s*=/i.test(trimmed)) {
+    return { ok: false, error: 'Inline event handlers are not permitted in embed code.' };
+  }
+  if (/(javascript|vbscript|data)\s*:/i.test(trimmed)) {
+    return { ok: false, error: 'Unsafe URL schemes are not permitted.' };
+  }
+  if (/\bsrcdoc\s*=/i.test(trimmed)) {
+    return { ok: false, error: 'Inline srcdoc attributes are not permitted.' };
+  }
+
+  const singleIframeRegex = /^<iframe\b([^>]*)>(?:\s*<\/iframe\s*>)?$|^<iframe\b([^>]*)\/\s*>$/i;
+  const match = trimmed.match(singleIframeRegex);
+  if (!match) {
+    return {
+      ok: false,
+      error:
+        'Paste a valid HTML <iframe> embed tag (e.g., <iframe src="https://..." allowfullscreen></iframe>).',
+    };
+  }
+
+  const attrs = (match[1] ?? match[2] ?? '').trim();
+  if (attrs.includes('<') || attrs.includes('>')) {
+    return { ok: false, error: 'Malformed <iframe> attributes.' };
+  }
+
+  const srcDouble = attrs.match(/\bsrc\s*=\s*"([^"]+)"/i);
+  const srcSingle = attrs.match(/\bsrc\s*=\s*'([^']+)'/i);
+  const srcUnquoted = attrs.match(/\bsrc\s*=\s*([^\s"'=<>`]+)/i);
+  const rawSrc = (srcDouble?.[1] || srcSingle?.[1] || srcUnquoted?.[1] || '')
+    .replace(/&amp;/gi, '&')
+    .trim();
+
+  if (!rawSrc) {
+    return { ok: false, error: 'The <iframe> tag must include a valid https:// src URL.' };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawSrc);
+  } catch {
+    return { ok: false, error: 'The <iframe> src attribute is not a valid URL.' };
+  }
+
+  if (parsed.protocol !== 'https:') {
+    return { ok: false, error: 'The <iframe> src URL must use HTTPS (https://).' };
+  }
+
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: 'Credentials are not allowed in video embed URLs.' };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (
+    host === 'localhost' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ||
+    host.includes(':')
+  ) {
+    return { ok: false, error: 'Private or local network hosts are not allowed.' };
+  }
+
+  if (!matchesAllowlist(host, allowedDomains)) {
+    return {
+      ok: false,
+      error: `Host "${host}" is not in the trusted video embed provider allowlist.`,
+    };
+  }
+
+  const ytId = extractYouTubeVideoId(parsed.toString());
+  if (ytId) {
+    return {
+      ok: true,
+      embedUrl: `https://www.youtube-nocookie.com/embed/${ytId}`,
+      embedProvider: 'www.youtube-nocookie.com',
+    };
+  }
+
+  if (parsed.toString().length > SCHEMA_LIMITS.URL_MAX) {
+    return { ok: false, error: 'Embed URL exceeds the 1000-character limit.' };
+  }
+
+  return {
+    ok: true,
+    embedUrl: parsed.toString(),
+    embedProvider: host,
+  };
+}
+
+export function resolveEpisodeEmbed(ep: {
+  embedUrl?: string;
+  embedProvider?: string;
+  youtubeUrl?: string;
+}): { embedUrl: string; embedProvider: string } | null {
+  const candidate = (ep.embedUrl || '').trim();
+  if (candidate) {
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol === 'https:') {
+        const ytId = extractYouTubeVideoId(candidate);
+        if (ytId) {
+          return {
+            embedUrl: `https://www.youtube-nocookie.com/embed/${ytId}`,
+            embedProvider: 'www.youtube-nocookie.com',
+          };
+        }
+        return {
+          embedUrl: parsed.toString(),
+          embedProvider: ep.embedProvider || parsed.hostname.toLowerCase(),
+        };
+      }
+    } catch {
+      // fall through to youtubeUrl check
+    }
+  }
+
+  const legacy = (ep.youtubeUrl || '').trim();
+  if (legacy) {
+    const ytEmbed = toYouTubeEmbedUrl(legacy);
+    if (ytEmbed) {
+      return {
+        embedUrl: ytEmbed,
+        embedProvider: 'www.youtube-nocookie.com',
+      };
+    }
+    try {
+      const parsed = new URL(legacy);
+      if (parsed.protocol === 'https:') {
+        return {
+          embedUrl: parsed.toString(),
+          embedProvider: parsed.hostname.toLowerCase(),
+        };
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
+export function isYouTubeEmbedUrl(url: string): boolean {
+  return extractYouTubeVideoId(url) !== null;
+}
+
+export function isVimeoEmbedUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    return host === 'player.vimeo.com' || host === 'vimeo.com';
+  } catch {
+    return false;
+  }
+}
+
+export function formatIframeFromEmbedUrl(embedUrl: string): string {
+  if (!embedUrl) return '';
+  return `<iframe src="${embedUrl}" title="Episode Player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`;
 }
 
 export function formatDuration(totalSeconds: number): string {

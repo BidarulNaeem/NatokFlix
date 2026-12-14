@@ -2,7 +2,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Lock, PlayCircle } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { t } from '../lib/i18n';
-import { extractYouTubeVideoId, formatDuration } from '../lib/validation';
+import {
+  extractYouTubeVideoId,
+  formatDuration,
+  isVimeoEmbedUrl,
+  resolveEpisodeEmbed,
+} from '../lib/validation';
 import type { Episode } from '../types/drama';
 
 interface YTPlayerInstance {
@@ -64,7 +69,19 @@ function ensureYouTubeIframeApi(): Promise<void> {
   return ytApiPromise;
 }
 
-export function YouTubeEpisodePlayer({
+function buildSafeVimeoEmbedUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    if (!parsed.searchParams.has('api')) {
+      parsed.searchParams.set('api', '1');
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+export function EpisodeEmbedPlayer({
   episode,
   isLocked,
   onRequestUnlock,
@@ -78,18 +95,28 @@ export function YouTubeEpisodePlayer({
   const { language } = useApp();
   const uniqueId = useId().replace(/:/g, '');
   const containerId = `yt-player-${uniqueId}`;
-  const playerRef = useRef<YTPlayerInstance | null>(null);
+  const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
+  const vimeoIframeRef = useRef<HTMLIFrameElement | null>(null);
   const endedCallbackRef = useRef(onEpisodeEnded);
   endedCallbackRef.current = onEpisodeEnded;
 
   const [currentSeconds, setCurrentSeconds] = useState(0);
   const [totalSeconds, setTotalSeconds] = useState(episode.durationSeconds || 0);
 
-  const videoId = extractYouTubeVideoId(episode.youtubeUrl);
+  const resolvedEmbed = resolveEpisodeEmbed(episode);
+  const embedUrl = resolvedEmbed?.embedUrl || '';
+  const youtubeVideoId = embedUrl ? extractYouTubeVideoId(embedUrl) : null;
+  const isVimeo = Boolean(embedUrl && isVimeoEmbedUrl(embedUrl));
   const progressStorageKey = `natokflix_progress_${episode.id}`;
 
   useEffect(() => {
-    if (isLocked || !videoId) {
+    setCurrentSeconds(0);
+    setTotalSeconds(episode.durationSeconds || 0);
+  }, [episode.id, episode.durationSeconds]);
+
+  // YouTube IFrame API (real playback progress & ended event)
+  useEffect(() => {
+    if (isLocked || !youtubeVideoId) {
       return;
     }
 
@@ -102,12 +129,12 @@ export function YouTubeEpisodePlayer({
     void ensureYouTubeIframeApi().then(() => {
       if (isCancelled || !window.YT?.Player) return;
 
-      if (playerRef.current?.destroy) {
-        playerRef.current.destroy();
+      if (ytPlayerRef.current?.destroy) {
+        ytPlayerRef.current.destroy();
       }
 
-      playerRef.current = new window.YT.Player(containerId, {
-        videoId,
+      ytPlayerRef.current = new window.YT.Player(containerId, {
+        videoId: youtubeVideoId,
         host: 'https://www.youtube-nocookie.com',
         playerVars: {
           autoplay: 0,
@@ -136,11 +163,9 @@ export function YouTubeEpisodePlayer({
                   localStorage.setItem(progressStorageKey, String(Math.floor(pos)));
                 }
               }, 2000);
-            } else {
-              if (progressTimer) {
-                window.clearInterval(progressTimer);
-                progressTimer = null;
-              }
+            } else if (progressTimer) {
+              window.clearInterval(progressTimer);
+              progressTimer = null;
             }
 
             if (event.data === endedState) {
@@ -155,12 +180,50 @@ export function YouTubeEpisodePlayer({
     return () => {
       isCancelled = true;
       if (progressTimer) window.clearInterval(progressTimer);
-      if (playerRef.current?.destroy) {
-        playerRef.current.destroy();
-        playerRef.current = null;
+      if (ytPlayerRef.current?.destroy) {
+        ytPlayerRef.current.destroy();
+        ytPlayerRef.current = null;
       }
     };
-  }, [containerId, episode.durationSeconds, isLocked, progressStorageKey, videoId]);
+  }, [containerId, episode.durationSeconds, isLocked, progressStorageKey, youtubeVideoId]);
+
+  // Vimeo postMessage listener (real playback finish event when supported)
+  useEffect(() => {
+    if (isLocked || !isVimeo || !embedUrl) {
+      return;
+    }
+
+    const handleMessage = (event: MessageEvent) => {
+      if (!event.origin.includes('vimeo.com')) return;
+      try {
+        const data =
+          typeof event.data === 'string'
+            ? (JSON.parse(event.data) as { event?: string; data?: { seconds?: number; duration?: number } })
+            : (event.data as { event?: string; data?: { seconds?: number; duration?: number } });
+
+        if (!data || typeof data !== 'object') return;
+        if (data.event === 'ready') {
+          const targetWindow = vimeoIframeRef.current?.contentWindow;
+          targetWindow?.postMessage(JSON.stringify({ method: 'addEventListener', value: 'finish' }), '*');
+          targetWindow?.postMessage(JSON.stringify({ method: 'addEventListener', value: 'playProgress' }), '*');
+        } else if (data.event === 'playProgress' && data.data) {
+          if (typeof data.data.seconds === 'number') {
+            setCurrentSeconds(Math.floor(data.data.seconds));
+          }
+          if (typeof data.data.duration === 'number' && data.data.duration > 0) {
+            setTotalSeconds(Math.floor(data.data.duration));
+          }
+        } else if (data.event === 'finish') {
+          endedCallbackRef.current();
+        }
+      } catch {
+        // Ignore unrelated postMessage frames
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [embedUrl, isLocked, isVimeo]);
 
   if (isLocked) {
     return (
@@ -186,24 +249,38 @@ export function YouTubeEpisodePlayer({
     );
   }
 
-  if (!videoId) {
+  if (!embedUrl) {
     return (
       <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-[#121216] border border-white/10 flex flex-col items-center justify-center p-6 text-center">
         <PlayCircle className="w-10 h-10 text-zinc-500 mb-3" />
-        <p className="text-sm text-zinc-300">Video source unavailable or invalid YouTube URL.</p>
+        <p className="text-sm text-zinc-300">Video embed source is unavailable for this episode.</p>
       </div>
     );
   }
 
+  const supportsPlaybackTelemetry = Boolean(youtubeVideoId || isVimeo);
   const progressPct =
     totalSeconds > 0 ? Math.min(100, Math.round((currentSeconds / totalSeconds) * 100)) : 0;
 
   return (
     <div className="space-y-2.5">
       <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black border border-white/10">
-        <div id={containerId} className="w-full h-full" />
+        {youtubeVideoId ? (
+          <div id={containerId} className="w-full h-full" />
+        ) : (
+          <iframe
+            ref={vimeoIframeRef}
+            src={isVimeo ? buildSafeVimeoEmbedUrl(embedUrl) : embedUrl}
+            title={episode.title}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            className="w-full h-full border-0"
+          />
+        )}
       </div>
-      {totalSeconds > 0 && (
+
+      {supportsPlaybackTelemetry && totalSeconds > 0 && (
         <div className="flex items-center gap-3 text-xs text-zinc-400 tabular-nums">
           <span className="font-mono-tabular">{formatDuration(currentSeconds)}</span>
           <div className="flex-1 h-1.5 rounded-full bg-zinc-800 overflow-hidden">

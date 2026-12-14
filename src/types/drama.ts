@@ -2,6 +2,8 @@ import type { Timestamp } from 'firebase/firestore';
 
 export type Language = 'en' | 'bn';
 
+export type DramaStatus = 'Ongoing' | 'Completed';
+
 export interface Drama {
   id: string;
   title: string;
@@ -14,6 +16,7 @@ export interface Drama {
   coverUrl: string;
   releaseYear: number;
   releaseInfo?: string;
+  status?: DramaStatus;
   totalEpisodes: number;
   isTrending: boolean;
   isFeatured: boolean;
@@ -28,11 +31,15 @@ export interface Episode {
   dramaId: string;
   dramaTitle: string;
   dramaPosterUrl?: string;
+  thumbnailUrl?: string;
   episodeNumber: number;
   title: string;
   titleBn?: string;
   description?: string;
-  youtubeUrl: string;
+  embedCode?: string;
+  embedUrl?: string;
+  embedProvider?: string;
+  youtubeUrl?: string;
   durationSeconds: number;
   isFree: boolean;
   isPublished: boolean;
