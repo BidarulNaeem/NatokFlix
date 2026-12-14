@@ -44,6 +44,11 @@ import {
   type ServerEpisode,
   type ServerWebsiteSettings,
 } from './catalogStore.js';
+import {
+  getAllowedBloggerDomains,
+  resolveBloggerPostPlayer,
+  validateBloggerPostUrl,
+} from './blogger.js';
 import { getAllowedEmbedDomains, sanitizeEmbedInput } from './embedSanitizer.js';
 
 function resolveViewerKey(req: AuthenticatedRequest, clientSessionKey?: unknown): string {
@@ -108,6 +113,34 @@ export function createApiApp(): express.Express {
   // Public catalog overlay (returns only published/active records)
   app.get('/api/catalog', (_req, res) => {
     res.json(getPublicCatalogView());
+  });
+
+  // Public Blogger post video resolver (SSRF-hardened; never bypasses X-Frame-Options/CSP)
+  app.get('/api/blogger/resolve', async (req, res) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    const episodeId = typeof req.query.episodeId === 'string' ? req.query.episodeId.trim() : '';
+
+    let targetUrl = rawUrl;
+    if (!targetUrl && episodeId && isValidId(episodeId)) {
+      const publicEp = getPublicCatalogView().episodes.find((ep) => ep.id === episodeId);
+      if (publicEp?.bloggerPostUrl) {
+        targetUrl = publicEp.bloggerPostUrl;
+      }
+    }
+
+    if (!targetUrl) {
+      res.status(400).json({ error: 'A valid Blogger post URL is required.' });
+      return;
+    }
+
+    const result = await resolveBloggerPostPlayer(targetUrl);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'public, max-age=180');
+    res.json(result);
   });
 
   // --- Admin Username & Password Authentication ---
@@ -230,6 +263,12 @@ export function createApiApp(): express.Express {
     });
   });
 
+  app.get('/api/admin/blogger-config', requireAdminSession, (_req, res) => {
+    res.json({
+      allowedDomains: getAllowedBloggerDomains(),
+    });
+  });
+
   app.get('/api/admin/catalog', requireAdminSession, (_req, res) => {
     res.json(getAdminCatalogView());
   });
@@ -319,16 +358,42 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    const hasEmbedCode = typeof body.embedCode === 'string' && body.embedCode.trim().length > 0;
-    const rawEmbedSource = hasEmbedCode
-      ? body.embedCode
-      : typeof body.embedUrl === 'string' && body.embedUrl.trim()
-        ? body.embedUrl
-        : body.youtubeUrl;
+    const rawBloggerUrl =
+      typeof body.bloggerPostUrl === 'string' ? body.bloggerPostUrl.trim() : '';
+    const allowLegacyPreserve = Boolean(body.preserveLegacyEmbed) && isValidId(body.id);
 
-    const sanitized = sanitizeEmbedInput(rawEmbedSource, { requireIframeTag: hasEmbedCode });
-    if (!sanitized.ok) {
-      res.status(400).json({ error: sanitized.error });
+    let savedBloggerUrl = '';
+    let savedEmbedUrl = '';
+    let savedEmbedProvider = '';
+    let savedYoutubeUrl = '';
+
+    if (rawBloggerUrl) {
+      const validatedBlogger = validateBloggerPostUrl(rawBloggerUrl);
+      if (!validatedBlogger.ok) {
+        res.status(400).json({ error: validatedBlogger.error });
+        return;
+      }
+      savedBloggerUrl = validatedBlogger.url;
+      savedEmbedProvider = validatedBlogger.host;
+    } else if (allowLegacyPreserve) {
+      const rawLegacy =
+        typeof body.embedUrl === 'string' && body.embedUrl.trim()
+          ? body.embedUrl
+          : body.youtubeUrl;
+      const sanitized = sanitizeEmbedInput(rawLegacy);
+      if (!sanitized.ok) {
+        res.status(400).json({
+          error: 'Blogger post URL is required for this episode.',
+        });
+        return;
+      }
+      savedEmbedUrl = sanitized.embedUrl;
+      savedEmbedProvider = sanitized.embedProvider;
+      savedYoutubeUrl = sanitized.youtubeUrl;
+    } else {
+      res.status(400).json({
+        error: 'A valid Blogger post URL is required (e.g., https://yourblog.blogspot.com/2026/12/episode-01.html).',
+      });
       return;
     }
 
@@ -355,9 +420,10 @@ export function createApiApp(): express.Express {
       titleBn: typeof body.titleBn === 'string' ? body.titleBn.trim().slice(0, 160) : '',
       description:
         typeof body.description === 'string' ? body.description.trim().slice(0, 1500) : '',
-      embedUrl: sanitized.embedUrl,
-      embedProvider: sanitized.embedProvider,
-      youtubeUrl: sanitized.youtubeUrl,
+      bloggerPostUrl: savedBloggerUrl,
+      embedUrl: savedEmbedUrl,
+      embedProvider: savedEmbedProvider,
+      youtubeUrl: savedYoutubeUrl,
       durationSeconds: Math.min(
         86400,
         Math.max(0, Math.floor(Number(body.durationSeconds) || 0)),

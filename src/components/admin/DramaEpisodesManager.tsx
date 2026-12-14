@@ -18,7 +18,7 @@ import {
   reorderEpisodesAdmin,
   saveEpisodeAdmin,
 } from '../../lib/firestoreService';
-import { formatDuration, resolveEpisodeEmbed } from '../../lib/validation';
+import { formatDuration, getBloggerSourceDisplay } from '../../lib/validation';
 import type { AdCampaign, Drama, Episode } from '../../types/drama';
 import {
   buildEditEpisodeState,
@@ -106,12 +106,11 @@ export function DramaEpisodesManager({
   const handleTogglePublished = async (ep: Episode) => {
     setErrorMsg(null);
     try {
-      const resolved = resolveEpisodeEmbed(ep);
       await saveEpisodeAdmin({
         ...ep,
         id: ep.id,
-        embedUrl: resolved?.embedUrl || ep.embedUrl || '',
-        embedProvider: resolved?.embedProvider || ep.embedProvider || '',
+        bloggerPostUrl: ep.bloggerPostUrl || '',
+        preserveLegacyEmbed: !ep.bloggerPostUrl,
         isPublished: !ep.isPublished,
       });
       await onReload();
@@ -223,13 +222,13 @@ export function DramaEpisodesManager({
             No episodes added to &ldquo;{drama.title}&rdquo; yet.
           </p>
           <p className="text-xs text-zinc-500">
-            Click &ldquo;Add Episode&rdquo; above to add Episode 01 with an iframe video embed.
+            Click &ldquo;Add Episode&rdquo; above to add Episode 01 with a Blogger post URL.
           </p>
         </div>
       ) : (
         <div className="rounded-2xl bg-[#141418] border border-white/10 overflow-hidden divide-y divide-white/10">
           {dramaEpisodes.map((ep, idx) => {
-            const resolvedEmbed = resolveEpisodeEmbed(ep);
+            const sourceLabel = getBloggerSourceDisplay(ep);
             const thumb = ep.thumbnailUrl || ep.dramaPosterUrl || drama.posterUrl;
             const isDragTarget = dragOverId === ep.id && draggedId !== ep.id;
 
@@ -290,7 +289,7 @@ export function DramaEpisodesManager({
                     <p className="text-sm font-semibold text-white truncate">{ep.title}</p>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
                       <span className="font-mono-tabular">
-                        {resolvedEmbed?.embedProvider || 'No valid embed'}
+                        {sourceLabel}
                       </span>
                       {ep.durationSeconds > 0 && (
                         <>

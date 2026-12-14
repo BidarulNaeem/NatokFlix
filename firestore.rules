@@ -98,7 +98,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'dramaId', 'dramaTitle', 'dramaPosterUrl', 'thumbnailUrl', 'episodeNumber', 'title',
-          'titleBn', 'description', 'embedUrl', 'embedProvider', 'youtubeUrl',
+          'titleBn', 'description', 'bloggerPostUrl', 'embedUrl', 'embedProvider', 'youtubeUrl',
           'durationSeconds', 'isFree', 'isPublished', 'adCampaignId', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.dramaId) &&
@@ -109,10 +109,12 @@ service cloud.firestore {
         data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
         (!('titleBn' in data) || (data.titleBn is string && data.titleBn.size() <= 160)) &&
         (!('description' in data) || (data.description is string && data.description.size() <= 1500)) &&
-        (!('embedUrl' in data) || isValidHttpsUrlString(data.embedUrl, 1000)) &&
+        (!('bloggerPostUrl' in data) || (data.bloggerPostUrl is string && data.bloggerPostUrl.size() <= 1000 && (data.bloggerPostUrl.size() == 0 || isValidHttpsUrlString(data.bloggerPostUrl, 1000)))) &&
+        (!('embedUrl' in data) || (data.embedUrl is string && data.embedUrl.size() <= 1000 && (data.embedUrl.size() == 0 || isValidHttpsUrlString(data.embedUrl, 1000)))) &&
         (!('embedProvider' in data) || (data.embedProvider is string && data.embedProvider.size() <= 120)) &&
         (!('youtubeUrl' in data) || (data.youtubeUrl is string && data.youtubeUrl.size() <= 500 && (data.youtubeUrl.size() == 0 || isValidUrlString(data.youtubeUrl, 500)))) &&
-        (('embedUrl' in data && data.embedUrl is string && data.embedUrl.size() >= 1) ||
+        (('bloggerPostUrl' in data && data.bloggerPostUrl is string && data.bloggerPostUrl.size() >= 1) ||
+         ('embedUrl' in data && data.embedUrl is string && data.embedUrl.size() >= 1) ||
          ('youtubeUrl' in data && data.youtubeUrl is string && data.youtubeUrl.size() >= 1)) &&
         data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
         data.isFree is bool &&
@@ -238,7 +240,7 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/dramas/$(incoming().dramaId)) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'dramaId', 'dramaTitle', 'dramaPosterUrl', 'thumbnailUrl', 'episodeNumber', 'title',
-          'titleBn', 'description', 'embedUrl', 'embedProvider', 'youtubeUrl',
+          'titleBn', 'description', 'bloggerPostUrl', 'embedUrl', 'embedProvider', 'youtubeUrl',
           'durationSeconds', 'isFree', 'isPublished', 'adCampaignId', 'updatedAt'
         ]);
       allow delete: if isValidId(episodeId) && isAdmin();

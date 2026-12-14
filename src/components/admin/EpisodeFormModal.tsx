@@ -1,17 +1,14 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Info, Upload, X } from 'lucide-react';
+import { CheckCircle2, Info, Link2, Upload, X } from 'lucide-react';
 import {
-  fetchAllowedEmbedDomainsAdmin,
+  fetchBloggerAllowedDomainsAdmin,
   saveEpisodeAdmin,
   uploadImageToStorage,
 } from '../../lib/firestoreService';
 import {
-  DEFAULT_ALLOWED_EMBED_DOMAINS,
-  formatIframeFromEmbedUrl,
   isSafeHttpOrAssetUrl,
-  parseAndValidateIframeEmbed,
-  resolveEpisodeEmbed,
   SCHEMA_LIMITS,
+  validateBloggerPostUrl,
 } from '../../lib/validation';
 import type { AdCampaign, Drama, Episode } from '../../types/drama';
 
@@ -23,7 +20,8 @@ export interface EpisodeFormState {
   titleBn: string;
   description: string;
   thumbnailUrl: string;
-  embedCode: string;
+  bloggerPostUrl: string;
+  hasLegacySource?: boolean;
   durationSeconds: number;
   isFree: boolean;
   isPublished: boolean;
@@ -42,7 +40,8 @@ export function buildNewEpisodeState(
     titleBn: '',
     description: '',
     thumbnailUrl: '',
-    embedCode: '',
+    bloggerPostUrl: '',
+    hasLegacySource: false,
     durationSeconds: 600,
     isFree: nextEpisodeNumber === 1,
     isPublished: true,
@@ -51,8 +50,8 @@ export function buildNewEpisodeState(
 }
 
 export function buildEditEpisodeState(ep: Episode): EpisodeFormState {
-  const resolved = resolveEpisodeEmbed(ep);
-  const initialEmbedCode = resolved ? formatIframeFromEmbedUrl(resolved.embedUrl) : '';
+  const hasBlogger = Boolean((ep.bloggerPostUrl || '').trim());
+  const hasLegacy = !hasBlogger && Boolean((ep.embedUrl || ep.youtubeUrl || '').trim());
   return {
     id: ep.id,
     dramaId: ep.dramaId,
@@ -61,7 +60,8 @@ export function buildEditEpisodeState(ep: Episode): EpisodeFormState {
     titleBn: ep.titleBn || '',
     description: ep.description || '',
     thumbnailUrl: ep.thumbnailUrl || '',
-    embedCode: initialEmbedCode,
+    bloggerPostUrl: ep.bloggerPostUrl || '',
+    hasLegacySource: hasLegacy,
     durationSeconds: ep.durationSeconds,
     isFree: ep.isFree,
     isPublished: ep.isPublished,
@@ -88,19 +88,19 @@ export function EpisodeFormModal({
   const [saving, setSaving] = useState(false);
   const [uploadingThumb, setUploadingThumb] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [allowedDomains, setAllowedDomains] = useState<string[]>(DEFAULT_ALLOWED_EMBED_DOMAINS);
-  const [showProviders, setShowProviders] = useState(false);
+  const [customAllowedDomains, setCustomAllowedDomains] = useState<string[]>([]);
+  const [showDomainHelp, setShowDomainHelp] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    void fetchAllowedEmbedDomainsAdmin()
+    void fetchBloggerAllowedDomainsAdmin()
       .then((domains) => {
         if (!cancelled && domains.length > 0) {
-          setAllowedDomains(domains);
+          setCustomAllowedDomains(domains);
         }
       })
       .catch(() => {
-        // Keep built-in defaults if config fetch fails
+        // Default *.blogspot.* rules apply automatically
       });
     return () => {
       cancelled = true;
@@ -108,8 +108,8 @@ export function EpisodeFormModal({
   }, []);
 
   const parentDrama = dramas.find((d) => d.id === form.dramaId);
-  const embedValidation = form.embedCode.trim()
-    ? parseAndValidateIframeEmbed(form.embedCode, allowedDomains)
+  const bloggerValidation = form.bloggerPostUrl.trim()
+    ? validateBloggerPostUrl(form.bloggerPostUrl, customAllowedDomains)
     : null;
 
   const handleUploadThumbnail = async (file: File | undefined) => {
@@ -147,9 +147,9 @@ export function EpisodeFormModal({
       return;
     }
 
-    const parsedEmbed = parseAndValidateIframeEmbed(form.embedCode, allowedDomains);
-    if (parsedEmbed.ok === false) {
-      setErrorMsg(parsedEmbed.error);
+    const parsedBlogger = validateBloggerPostUrl(form.bloggerPostUrl, customAllowedDomains);
+    if (parsedBlogger.ok === false) {
+      setErrorMsg(parsedBlogger.error);
       return;
     }
 
@@ -165,9 +165,9 @@ export function EpisodeFormModal({
         title: form.title,
         titleBn: form.titleBn,
         description: form.description,
-        embedCode: form.embedCode.trim(),
-        embedUrl: parsedEmbed.embedUrl,
-        embedProvider: parsedEmbed.embedProvider,
+        bloggerPostUrl: parsedBlogger.url,
+        embedUrl: '',
+        embedProvider: parsedBlogger.host,
         youtubeUrl: '',
         durationSeconds: form.durationSeconds,
         isFree: form.isFree,
@@ -281,62 +281,76 @@ export function EpisodeFormModal({
           </label>
         </div>
 
-        {/* Video Embed Code Input */}
+        {/* Blogger Post URL Input */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <label htmlFor="episode-embed-code" className="text-xs text-zinc-300 font-medium">
-              Video Embed Code (&lt;iframe&gt;) *
+            <label htmlFor="episode-blogger-url" className="text-xs text-zinc-300 font-medium">
+              Blogger Post URL *
             </label>
             <button
               type="button"
-              onClick={() => setShowProviders((p) => !p)}
+              onClick={() => setShowDomainHelp((p) => !p)}
               className="text-[11px] text-zinc-400 hover:text-zinc-200 inline-flex items-center gap-1"
             >
               <Info className="w-3.5 h-3.5" />
-              <span>{showProviders ? 'Hide trusted hosts' : 'View trusted embed hosts'}</span>
+              <span>{showDomainHelp ? 'Hide Blogger URL guide' : 'Allowed Blogger URLs'}</span>
             </button>
           </div>
 
-          <textarea
-            id="episode-embed-code"
-            required
-            rows={3}
-            maxLength={SCHEMA_LIMITS.EMBED_CODE_MAX}
-            placeholder='<iframe src="https://www.youtube-nocookie.com/embed/VIDEO_ID" allowfullscreen></iframe>'
-            value={form.embedCode}
-            onChange={(e) => setForm({ ...form, embedCode: e.target.value })}
-            className="w-full px-3 py-2 rounded-xl bg-[#09090B] border border-white/10 text-xs sm:text-sm text-white font-mono-tabular leading-relaxed"
-          />
+          <div className="relative">
+            <Link2 className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="episode-blogger-url"
+              type="url"
+              required
+              maxLength={SCHEMA_LIMITS.URL_MAX}
+              placeholder="https://yourblog.blogspot.com/2026/12/episode-01.html"
+              value={form.bloggerPostUrl}
+              onChange={(e) => setForm({ ...form, bloggerPostUrl: e.target.value })}
+              className="w-full min-h-[42px] pl-9 pr-3 py-2 rounded-xl bg-[#09090B] border border-white/10 text-xs sm:text-sm text-white font-mono-tabular"
+            />
+          </div>
 
-          {embedValidation && (
+          {form.hasLegacySource && !form.bloggerPostUrl.trim() && (
+            <p className="text-xs text-zinc-400 bg-zinc-900/80 border border-white/10 rounded-lg px-3 py-2">
+              This episode currently uses an older video source. Paste the Blogger post URL above
+              to switch it to Blogger playback.
+            </p>
+          )}
+
+          {bloggerValidation && (
             <div
               className={`text-xs rounded-lg px-3 py-2 border ${
-                embedValidation.ok
+                bloggerValidation.ok
                   ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                   : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
               }`}
             >
-              {embedValidation.ok ? (
+              {bloggerValidation.ok ? (
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span className="truncate">
-                    Sanitized provider: <strong>{embedValidation.embedProvider}</strong> ·{' '}
-                    <span className="font-mono-tabular">{embedValidation.embedUrl}</span>
+                    Valid Blogger post on <strong>{bloggerValidation.host}</strong>
                   </span>
                 </div>
               ) : (
-                <span>{embedValidation.error}</span>
+                <span>{bloggerValidation.error}</span>
               )}
             </div>
           )}
 
-          {showProviders && (
-            <div className="rounded-xl bg-[#09090B] border border-white/10 p-3 text-[11px] text-zinc-400 space-y-1">
+          {showDomainHelp && (
+            <div className="rounded-xl bg-[#09090B] border border-white/10 p-3 text-[11px] text-zinc-400 space-y-1.5">
               <p className="text-zinc-300 font-medium">
-                Trusted HTTPS embed providers (configurable via EMBED_ALLOWED_DOMAINS):
+                Paste the published Blogger post link — no manual iframe embed code needed.
               </p>
-              <p className="font-mono-tabular leading-relaxed break-words">
-                {allowedDomains.join(', ')}
+              <p>
+                Accepted domains: any HTTPS <span className="font-mono-tabular">*.blogspot.*</span>{' '}
+                post URL
+                {customAllowedDomains.length > 0
+                  ? ` plus configured custom domains (${customAllowedDomains.join(', ')})`
+                  : ' (or custom Blogger domains listed in BLOGGER_ALLOWED_DOMAINS)'}
+                .
               </p>
             </div>
           )}

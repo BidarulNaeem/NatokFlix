@@ -62,6 +62,7 @@ interface ServerEpisodeDTO {
   title: string;
   titleBn?: string;
   description?: string;
+  bloggerPostUrl?: string;
   embedUrl?: string;
   embedProvider?: string;
   youtubeUrl?: string;
@@ -132,6 +133,7 @@ function normalizeEpisode(e: Episode): Episode {
   return {
     ...e,
     thumbnailUrl: e.thumbnailUrl || '',
+    bloggerPostUrl: e.bloggerPostUrl || '',
     embedUrl: e.embedUrl || '',
     embedProvider: e.embedProvider || '',
     youtubeUrl: e.youtubeUrl || '',
@@ -173,6 +175,7 @@ function mapServerEpisode(e: ServerEpisodeDTO): Episode {
     title: e.title,
     titleBn: e.titleBn || '',
     description: e.description || '',
+    bloggerPostUrl: e.bloggerPostUrl || '',
     embedUrl: e.embedUrl || '',
     embedProvider: e.embedProvider || '',
     youtubeUrl: e.youtubeUrl || '',
@@ -588,6 +591,56 @@ export async function fetchAllowedEmbedDomainsAdmin(): Promise<string[]> {
   return Array.isArray(res.allowedDomains) ? res.allowedDomains : [];
 }
 
+export async function fetchBloggerAllowedDomainsAdmin(): Promise<string[]> {
+  const res = await adminApiRequest<{ allowedDomains: string[] }>('/api/admin/blogger-config', {
+    method: 'GET',
+  });
+  return Array.isArray(res.allowedDomains) ? res.allowedDomains : [];
+}
+
+export interface BloggerPlayerResolutionDTO {
+  ok: boolean;
+  mode: 'video_iframe' | 'post_iframe' | 'external_link';
+  postUrl: string;
+  playerUrl?: string;
+  provider: string;
+  reason?: string;
+}
+
+export async function resolveBloggerPlayerPublic(
+  bloggerPostUrl: string,
+  episodeId?: string,
+): Promise<BloggerPlayerResolutionDTO> {
+  const params = new URLSearchParams();
+  if (bloggerPostUrl) params.set('url', bloggerPostUrl);
+  if (episodeId) params.set('episodeId', episodeId);
+
+  const res = await fetch(`/api/blogger/resolve?${params.toString()}`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+  const payload = (await res.json().catch(() => ({}))) as Partial<BloggerPlayerResolutionDTO> & {
+    error?: string;
+  };
+  if (!res.ok || !payload.mode) {
+    return {
+      ok: false,
+      mode: 'external_link',
+      postUrl: bloggerPostUrl,
+      provider: 'Blogger',
+      reason: payload.error || 'Unable to inspect the Blogger post inline.',
+    };
+  }
+  return {
+    ok: true,
+    mode: payload.mode,
+    postUrl: payload.postUrl || bloggerPostUrl,
+    playerUrl: payload.playerUrl,
+    provider: payload.provider || 'Blogger',
+    reason: payload.reason,
+  };
+}
+
 export async function saveDramaAdmin(
   input: Omit<Drama, 'id' | 'createdAt' | 'updatedAt' | 'createdBy'> & { id?: string },
   _adminUsername?: string,
@@ -626,7 +679,10 @@ export async function deleteDramaAdmin(dramaId: string): Promise<void> {
 }
 
 export async function saveEpisodeAdmin(
-  input: Omit<Episode, 'id' | 'createdAt' | 'updatedAt'> & { id?: string },
+  input: Omit<Episode, 'id' | 'createdAt' | 'updatedAt'> & {
+    id?: string;
+    preserveLegacyEmbed?: boolean;
+  },
 ): Promise<string> {
   const saved = await adminApiRequest<ServerEpisodeDTO>('/api/admin/episodes', {
     method: 'POST',
@@ -640,9 +696,14 @@ export async function saveEpisodeAdmin(
       title: input.title.trim().slice(0, SCHEMA_LIMITS.EPISODE_TITLE_MAX),
       titleBn: (input.titleBn || '').trim().slice(0, SCHEMA_LIMITS.EPISODE_TITLE_MAX),
       description: (input.description || '').trim().slice(0, SCHEMA_LIMITS.EPISODE_DESC_MAX),
-      embedCode: (input.embedCode || '').trim().slice(0, SCHEMA_LIMITS.EMBED_CODE_MAX),
-      embedUrl: (input.embedUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX),
-      youtubeUrl: (input.youtubeUrl || '').trim().slice(0, SCHEMA_LIMITS.YOUTUBE_URL_MAX),
+      bloggerPostUrl: (input.bloggerPostUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX),
+      preserveLegacyEmbed: Boolean(input.preserveLegacyEmbed),
+      embedUrl: input.preserveLegacyEmbed
+        ? (input.embedUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX)
+        : '',
+      youtubeUrl: input.preserveLegacyEmbed
+        ? (input.youtubeUrl || '').trim().slice(0, SCHEMA_LIMITS.YOUTUBE_URL_MAX)
+        : '',
       durationSeconds: Math.min(86400, Math.max(0, Math.floor(Number(input.durationSeconds) || 0))),
       isFree: Boolean(input.isFree),
       isPublished: Boolean(input.isPublished),
@@ -675,6 +736,7 @@ export async function reorderEpisodesAdmin(
     title: ep.title,
     titleBn: ep.titleBn || '',
     description: ep.description || '',
+    bloggerPostUrl: ep.bloggerPostUrl || '',
     embedUrl: ep.embedUrl || '',
     embedProvider: ep.embedProvider || '',
     youtubeUrl: ep.youtubeUrl || '',

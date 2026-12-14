@@ -36,7 +36,7 @@ export interface Episode {
   title: string;
   titleBn?: string;
   description?: string;
-  embedCode?: string;
+  bloggerPostUrl?: string;
   embedUrl?: string;
   embedProvider?: string;
   youtubeUrl?: string;

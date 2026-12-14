@@ -173,9 +173,13 @@
           "type": "string",
           "maxLength": 1500
         },
+        "bloggerPostUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Original HTTPS Blogger post URL containing the episode video."
+        },
         "embedUrl": {
           "type": "string",
-          "minLength": 1,
           "maxLength": 1000
         },
         "embedProvider": {

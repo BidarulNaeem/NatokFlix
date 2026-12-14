@@ -1,6 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Lock, PlayCircle } from 'lucide-react';
+import { ExternalLink, Loader2, Lock, PlayCircle } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
+import {
+  resolveBloggerPlayerPublic,
+  type BloggerPlayerResolutionDTO,
+} from '../lib/firestoreService';
 import { t } from '../lib/i18n';
 import {
   extractYouTubeVideoId,
@@ -103,10 +107,52 @@ export function EpisodeEmbedPlayer({
   const [currentSeconds, setCurrentSeconds] = useState(0);
   const [totalSeconds, setTotalSeconds] = useState(episode.durationSeconds || 0);
 
-  const resolvedEmbed = resolveEpisodeEmbed(episode);
-  const embedUrl = resolvedEmbed?.embedUrl || '';
-  const youtubeVideoId = embedUrl ? extractYouTubeVideoId(embedUrl) : null;
-  const isVimeo = Boolean(embedUrl && isVimeoEmbedUrl(embedUrl));
+  const bloggerPostUrl = (episode.bloggerPostUrl || '').trim();
+  const [bloggerResolving, setBloggerResolving] = useState(false);
+  const [bloggerResolution, setBloggerResolution] = useState<BloggerPlayerResolutionDTO | null>(
+    null,
+  );
+
+  // Resolve Blogger post video cleanly on the server when unlocked
+  useEffect(() => {
+    if (isLocked || !bloggerPostUrl) {
+      setBloggerResolving(false);
+      setBloggerResolution(null);
+      return;
+    }
+
+    let cancelled = false;
+    setBloggerResolving(true);
+    setBloggerResolution(null);
+
+    void resolveBloggerPlayerPublic(bloggerPostUrl, episode.id)
+      .then((res) => {
+        if (!cancelled) {
+          setBloggerResolution(res);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setBloggerResolving(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [bloggerPostUrl, episode.id, isLocked]);
+
+  // Determine effective embed URL (Blogger resolved video/post iframe or legacy embed fallback)
+  const legacyResolved = !bloggerPostUrl ? resolveEpisodeEmbed(episode) : null;
+  const effectiveIframeUrl = bloggerPostUrl
+    ? bloggerResolution &&
+      (bloggerResolution.mode === 'video_iframe' || bloggerResolution.mode === 'post_iframe')
+      ? bloggerResolution.playerUrl || ''
+      : ''
+    : legacyResolved?.embedUrl || '';
+
+  const youtubeVideoId = effectiveIframeUrl ? extractYouTubeVideoId(effectiveIframeUrl) : null;
+  const isVimeo = Boolean(effectiveIframeUrl && isVimeoEmbedUrl(effectiveIframeUrl));
   const progressStorageKey = `natokflix_progress_${episode.id}`;
 
   useEffect(() => {
@@ -114,7 +160,7 @@ export function EpisodeEmbedPlayer({
     setTotalSeconds(episode.durationSeconds || 0);
   }, [episode.id, episode.durationSeconds]);
 
-  // YouTube IFrame API (real playback progress & ended event)
+  // YouTube IFrame API (when a Blogger post wraps a YouTube video or legacy episode uses YouTube)
   useEffect(() => {
     if (isLocked || !youtubeVideoId) {
       return;
@@ -187,9 +233,9 @@ export function EpisodeEmbedPlayer({
     };
   }, [containerId, episode.durationSeconds, isLocked, progressStorageKey, youtubeVideoId]);
 
-  // Vimeo postMessage listener (real playback finish event when supported)
+  // Vimeo postMessage listener
   useEffect(() => {
-    if (isLocked || !isVimeo || !embedUrl) {
+    if (isLocked || !isVimeo || !effectiveIframeUrl) {
       return;
     }
 
@@ -198,14 +244,26 @@ export function EpisodeEmbedPlayer({
       try {
         const data =
           typeof event.data === 'string'
-            ? (JSON.parse(event.data) as { event?: string; data?: { seconds?: number; duration?: number } })
-            : (event.data as { event?: string; data?: { seconds?: number; duration?: number } });
+            ? (JSON.parse(event.data) as {
+                event?: string;
+                data?: { seconds?: number; duration?: number };
+              })
+            : (event.data as {
+                event?: string;
+                data?: { seconds?: number; duration?: number };
+              });
 
         if (!data || typeof data !== 'object') return;
         if (data.event === 'ready') {
           const targetWindow = vimeoIframeRef.current?.contentWindow;
-          targetWindow?.postMessage(JSON.stringify({ method: 'addEventListener', value: 'finish' }), '*');
-          targetWindow?.postMessage(JSON.stringify({ method: 'addEventListener', value: 'playProgress' }), '*');
+          targetWindow?.postMessage(
+            JSON.stringify({ method: 'addEventListener', value: 'finish' }),
+            '*',
+          );
+          targetWindow?.postMessage(
+            JSON.stringify({ method: 'addEventListener', value: 'playProgress' }),
+            '*',
+          );
         } else if (data.event === 'playProgress' && data.data) {
           if (typeof data.data.seconds === 'number') {
             setCurrentSeconds(Math.floor(data.data.seconds));
@@ -223,7 +281,7 @@ export function EpisodeEmbedPlayer({
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [embedUrl, isLocked, isVimeo]);
+  }, [effectiveIframeUrl, isLocked, isVimeo]);
 
   if (isLocked) {
     return (
@@ -249,11 +307,61 @@ export function EpisodeEmbedPlayer({
     );
   }
 
-  if (!embedUrl) {
+  if (bloggerPostUrl && bloggerResolving) {
+    return (
+      <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-[#121216] border border-white/10 flex flex-col items-center justify-center p-6 text-center">
+        <Loader2 className="w-8 h-8 text-rose-500 animate-spin mb-3" />
+        <p className="text-sm text-zinc-300">{t(language, 'loadingVideoPlayer')}</p>
+      </div>
+    );
+  }
+
+  // Fallback card when a Blogger post cannot be framed cleanly inline without bypassing security headers
+  if (bloggerPostUrl && bloggerResolution && bloggerResolution.mode === 'external_link') {
+    const backdrop = episode.thumbnailUrl || episode.dramaPosterUrl;
+    return (
+      <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-[#121216] border border-white/10 flex flex-col items-center justify-center p-6 text-center">
+        {backdrop && (
+          <img
+            src={backdrop}
+            alt={episode.title}
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover opacity-20"
+          />
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#09090B] via-[#09090B]/80 to-[#09090B]/60" />
+
+        <div className="relative z-10 max-w-md space-y-4">
+          <div className="w-14 h-14 mx-auto rounded-full bg-rose-600/15 border border-rose-500/30 flex items-center justify-center">
+            <PlayCircle className="w-7 h-7 text-rose-400" />
+          </div>
+          <div className="space-y-1.5">
+            <h3 className="text-base sm:text-lg font-semibold text-white">
+              {language === 'bn' && episode.titleBn ? episode.titleBn : episode.title}
+            </h3>
+            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+              {bloggerResolution.reason || t(language, 'bloggerFallbackDesc')}
+            </p>
+          </div>
+          <a
+            href={bloggerResolution.postUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[44px] px-6 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold items-center gap-2 transition-colors shadow-lg"
+          >
+            <span>{t(language, 'watchOnBlogger')}</span>
+            <ExternalLink className="w-4 h-4" />
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  if (!effectiveIframeUrl) {
     return (
       <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-[#121216] border border-white/10 flex flex-col items-center justify-center p-6 text-center">
         <PlayCircle className="w-10 h-10 text-zinc-500 mb-3" />
-        <p className="text-sm text-zinc-300">Video embed source is unavailable for this episode.</p>
+        <p className="text-sm text-zinc-300">Video source is unavailable for this episode.</p>
       </div>
     );
   }
@@ -270,7 +378,7 @@ export function EpisodeEmbedPlayer({
         ) : (
           <iframe
             ref={vimeoIframeRef}
-            src={isVimeo ? buildSafeVimeoEmbedUrl(embedUrl) : embedUrl}
+            src={isVimeo ? buildSafeVimeoEmbedUrl(effectiveIframeUrl) : effectiveIframeUrl}
             title={episode.title}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             allowFullScreen
@@ -290,6 +398,23 @@ export function EpisodeEmbedPlayer({
             />
           </div>
           <span className="font-mono-tabular">{formatDuration(totalSeconds)}</span>
+        </div>
+      )}
+
+      {bloggerPostUrl && bloggerResolution?.mode === 'post_iframe' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#141418] border border-white/10 px-3.5 py-2.5 text-xs text-zinc-400">
+          <span>
+            {bloggerResolution.reason || t(language, 'bloggerFallbackDesc')}
+          </span>
+          <a
+            href={bloggerResolution.postUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-rose-400 hover:text-rose-300 font-medium inline-flex items-center gap-1.5 shrink-0"
+          >
+            <span>{t(language, 'watchOnBlogger')}</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
         </div>
       )}
     </div>

@@ -37,6 +37,7 @@ export interface ServerEpisode {
   title: string;
   titleBn?: string;
   description?: string;
+  bloggerPostUrl?: string;
   embedUrl?: string;
   embedProvider?: string;
   youtubeUrl?: string;
@@ -229,6 +230,7 @@ export function reorderEpisodesInStore(orderedEpisodes: ServerEpisode[]): void {
     store.episodes[ep.id] = {
       ...(existing || {}),
       ...ep,
+      bloggerPostUrl: existing?.bloggerPostUrl || ep.bloggerPostUrl || '',
       embedUrl: existing?.embedUrl || ep.embedUrl || '',
       embedProvider: existing?.embedProvider || ep.embedProvider || '',
       thumbnailUrl: ep.thumbnailUrl ?? existing?.thumbnailUrl ?? '',

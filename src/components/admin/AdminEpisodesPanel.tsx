@@ -16,7 +16,7 @@ import {
   reorderEpisodesAdmin,
   saveEpisodeAdmin,
 } from '../../lib/firestoreService';
-import { formatDuration, resolveEpisodeEmbed } from '../../lib/validation';
+import { formatDuration, getBloggerSourceDisplay } from '../../lib/validation';
 import type { AdCampaign, Drama, Episode } from '../../types/drama';
 import {
   buildEditEpisodeState,
@@ -72,12 +72,11 @@ export function AdminEpisodesPanel({
   };
 
   const handleTogglePublished = async (ep: Episode) => {
-    const resolved = resolveEpisodeEmbed(ep);
     await saveEpisodeAdmin({
       ...ep,
       id: ep.id,
-      embedUrl: resolved?.embedUrl || ep.embedUrl || '',
-      embedProvider: resolved?.embedProvider || ep.embedProvider || '',
+      bloggerPostUrl: ep.bloggerPostUrl || '',
+      preserveLegacyEmbed: !ep.bloggerPostUrl,
       isPublished: !ep.isPublished,
     });
     await onReload();
@@ -152,7 +151,7 @@ export function AdminEpisodesPanel({
                 <th className="py-3 px-4 font-medium">#</th>
                 <th className="py-3 px-4 font-medium">Episode</th>
                 <th className="py-3 px-4 font-medium">Drama</th>
-                <th className="py-3 px-4 font-medium">Embed Provider</th>
+                <th className="py-3 px-4 font-medium">Video Source</th>
                 <th className="py-3 px-4 font-medium">Access</th>
                 <th className="py-3 px-4 font-medium">Status</th>
                 <th className="py-3 px-4 font-medium text-right">Actions</th>
@@ -160,7 +159,7 @@ export function AdminEpisodesPanel({
             </thead>
             <tbody className="divide-y divide-white/10">
               {visibleEpisodes.map((ep, idx) => {
-                const resolved = resolveEpisodeEmbed(ep);
+                const sourceLabel = getBloggerSourceDisplay(ep);
                 return (
                   <tr key={ep.id} className="hover:bg-white/[0.02]">
                     <td className="py-3 px-4 font-mono-tabular text-zinc-300">
@@ -176,7 +175,7 @@ export function AdminEpisodesPanel({
                       {ep.dramaTitle}
                     </td>
                     <td className="py-3 px-4 text-xs text-zinc-400 font-mono-tabular whitespace-nowrap">
-                      {resolved?.embedProvider || 'Unavailable'}
+                      {sourceLabel}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       {ep.isFree ? (

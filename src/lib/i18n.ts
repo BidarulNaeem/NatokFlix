@@ -43,6 +43,10 @@ const translations = {
     continueWatching: 'Resume',
     statusOngoing: 'Ongoing',
     statusCompleted: 'Completed',
+    watchOnBlogger: 'Watch Video on Blogger',
+    loadingVideoPlayer: 'Loading episode video player...',
+    bloggerFallbackDesc:
+      'Inline video-only embedding is unavailable for this post. Open the original Blogger video post directly below.',
     footerRights: 'All rights reserved.',
   },
   bn: {
@@ -87,6 +91,10 @@ const translations = {
     continueWatching: 'চালিয়ে যান',
     statusOngoing: 'চলমান',
     statusCompleted: 'সমাপ্ত',
+    watchOnBlogger: 'ব্লগারে ভিডিও দেখুন',
+    loadingVideoPlayer: 'ভিডিও প্লেয়ার লোড হচ্ছে...',
+    bloggerFallbackDesc:
+      'এই পোস্টের জন্য সরাসরি ভিডিও এম্বেড উপলব্ধ নয়। নিচের বাটনে ক্লিক করে সরাসরি ব্লগারে ভিডিওটি দেখুন।',
     footerRights: 'সর্বস্বত্ব সংরক্ষিত।',
   },
 } as const;

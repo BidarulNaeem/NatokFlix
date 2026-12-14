@@ -254,6 +254,109 @@ export function parseAndValidateIframeEmbed(
   };
 }
 
+const BLOGSPOT_SUBDOMAIN_REGEX =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.blogspot\.[a-z]{2,6}(?:\.[a-z]{2,3})?$/i;
+const DISALLOWED_BLOGGER_HOSTS = new Set([
+  'blogspot.com',
+  'www.blogspot.com',
+  'blogger.com',
+  'www.blogger.com',
+]);
+
+export function validateBloggerPostUrl(
+  rawInput: string,
+  customAllowedDomains: string[] = [],
+): { ok: true; url: string; host: string } | { ok: false; error: string } {
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'Blogger post URL is required.' };
+  }
+  if (trimmed.length > SCHEMA_LIMITS.URL_MAX) {
+    return { ok: false, error: 'Blogger post URL exceeds the 1000-character limit.' };
+  }
+  if (/[<>]/.test(trimmed) || /(javascript|vbscript|data)\s*:/i.test(trimmed)) {
+    return {
+      ok: false,
+      error: 'Enter a clean Blogger post URL (HTML iframe code or script URLs are not allowed).',
+    };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return {
+      ok: false,
+      error:
+        'Enter a valid HTTPS Blogger post URL (e.g., https://yourblog.blogspot.com/2026/12/episode-01.html).',
+    };
+  }
+
+  if (parsed.protocol !== 'https:') {
+    return { ok: false, error: 'Blogger post URL must use HTTPS (https://).' };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: 'Credentials are not allowed in Blogger post URLs.' };
+  }
+  if (parsed.port && parsed.port !== '443') {
+    return { ok: false, error: 'Custom ports are not allowed in Blogger post URLs.' };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (
+    host === 'localhost' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host.endsWith('.localhost') ||
+    /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ||
+    host.includes(':') ||
+    DISALLOWED_BLOGGER_HOSTS.has(host)
+  ) {
+    return { ok: false, error: 'Enter a valid individual Blogger blog post URL.' };
+  }
+
+  const isAllowedBlogspot = BLOGSPOT_SUBDOMAIN_REGEX.test(host);
+  const isCustomAllowed = matchesAllowlist(host, customAllowedDomains);
+  if (!isAllowedBlogspot && !isCustomAllowed) {
+    return {
+      ok: false,
+      error: `Domain "${host}" is not an allowed Blogger domain. Use a *.blogspot.com post URL or configure BLOGGER_ALLOWED_DOMAINS on the server.`,
+    };
+  }
+
+  if (!parsed.pathname || parsed.pathname === '/' || parsed.pathname.length < 2) {
+    return {
+      ok: false,
+      error:
+        'Paste the individual Blogger post URL (e.g., /2026/12/episode-01.html), not the blog homepage.',
+    };
+  }
+
+  return {
+    ok: true,
+    url: parsed.toString(),
+    host,
+  };
+}
+
+export function getBloggerSourceDisplay(ep: {
+  bloggerPostUrl?: string;
+  embedUrl?: string;
+  embedProvider?: string;
+  youtubeUrl?: string;
+}): string {
+  const bloggerRaw = (ep.bloggerPostUrl || '').trim();
+  if (bloggerRaw) {
+    try {
+      return new URL(bloggerRaw).hostname.toLowerCase();
+    } catch {
+      return 'Blogger';
+    }
+  }
+  const legacy = resolveEpisodeEmbed(ep);
+  return legacy?.embedProvider || 'Unavailable';
+}
+
 export function resolveEpisodeEmbed(ep: {
   embedUrl?: string;
   embedProvider?: string;
