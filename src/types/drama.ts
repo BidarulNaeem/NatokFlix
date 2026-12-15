@@ -43,6 +43,7 @@ export interface Episode {
   durationSeconds: number;
   isFree: boolean;
   isPublished: boolean;
+  adDirectLink?: string;
   adCampaignId?: string;
   createdAt?: Timestamp | Date | null;
   updatedAt?: Timestamp | Date | null;

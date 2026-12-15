@@ -29,8 +29,17 @@ export interface UnlockTokenClaims {
   exp: number;
 }
 
-const UNLOCK_TOKEN_SECRET =
-  process.env.UNLOCK_TOKEN_SECRET || crypto.randomBytes(32).toString('hex');
+function resolveUnlockTokenSecret(): string {
+  const explicit = process.env.UNLOCK_TOKEN_SECRET?.trim();
+  if (explicit) return explicit;
+  const sessionSecret = process.env.ADMIN_SESSION_SECRET?.trim();
+  if (sessionSecret) {
+    return crypto.createHmac('sha256', sessionSecret).update('natokflix-unlock-v1').digest('hex');
+  }
+  return crypto.randomBytes(32).toString('hex');
+}
+
+const UNLOCK_TOKEN_SECRET = resolveUnlockTokenSecret();
 
 const pendingSessions = new Map<string, RewardedAdSession>();
 const usedTransactionIds = new Set<string>();
@@ -294,6 +303,110 @@ export function redeemUnlockToken(
 
   redeemedTokenJtis.add(claims.jti);
   return { ok: true, claims };
+}
+
+export interface DirectVisitTokenClaims {
+  kind: 'direct_visit';
+  jti: string;
+  dramaId: string;
+  episodeId: string;
+  viewerKey: string;
+  iat: number;
+  exp: number;
+}
+
+const DIRECT_VISIT_TTL_MS = 10 * 60 * 1000;
+const DIRECT_VISIT_MIN_WAIT_MS = 4500;
+
+export function createDirectAdVisitToken(input: {
+  dramaId: string;
+  episodeId: string;
+  viewerKey: string;
+}): { visitToken: string; minWaitSeconds: number; expiresAt: number } {
+  cleanupExpiredState();
+  const now = Date.now();
+  const claims: DirectVisitTokenClaims = {
+    kind: 'direct_visit',
+    jti: crypto.randomBytes(16).toString('hex'),
+    dramaId: input.dramaId,
+    episodeId: input.episodeId,
+    viewerKey: input.viewerKey,
+    iat: now,
+    exp: now + DIRECT_VISIT_TTL_MS,
+  };
+  const encoded = Buffer.from(JSON.stringify(claims), 'utf-8').toString('base64url');
+  const sig = signPayload(encoded, UNLOCK_TOKEN_SECRET);
+  return {
+    visitToken: `${encoded}.${sig}`,
+    minWaitSeconds: 5,
+    expiresAt: claims.exp,
+  };
+}
+
+export function completeDirectAdVisit(
+  visitToken: string,
+  dramaId: string,
+  episodeId: string,
+  viewerKey: string,
+): {
+  ok: boolean;
+  statusCode: number;
+  error?: string;
+  remainingMs?: number;
+  tokenJti?: string;
+} {
+  cleanupExpiredState();
+  const parts = visitToken.split('.');
+  if (parts.length !== 2) {
+    return { ok: false, statusCode: 400, error: 'Malformed ad visit token.' };
+  }
+  const [encoded, providedSig] = parts;
+  const expectedSig = signPayload(encoded, UNLOCK_TOKEN_SECRET);
+  const a = Buffer.from(providedSig, 'utf-8');
+  const b = Buffer.from(expectedSig, 'utf-8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return { ok: false, statusCode: 403, error: 'Invalid ad visit token signature.' };
+  }
+
+  let claims: DirectVisitTokenClaims;
+  try {
+    claims = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf-8')) as DirectVisitTokenClaims;
+  } catch {
+    return { ok: false, statusCode: 400, error: 'Corrupt ad visit token.' };
+  }
+
+  if (claims.kind !== 'direct_visit') {
+    return { ok: false, statusCode: 403, error: 'Invalid ad visit token type.' };
+  }
+  if (Date.now() > claims.exp) {
+    return { ok: false, statusCode: 410, error: 'Ad visit session expired. Please reopen the episode.' };
+  }
+  if (claims.dramaId !== dramaId || claims.episodeId !== episodeId) {
+    return { ok: false, statusCode: 403, error: 'Ad visit token does not match this episode.' };
+  }
+  if (claims.viewerKey !== viewerKey) {
+    return { ok: false, statusCode: 403, error: 'Ad visit token belongs to a different viewer session.' };
+  }
+  if (redeemedTokenJtis.has(claims.jti)) {
+    return { ok: false, statusCode: 409, error: 'This ad visit token has already been redeemed.' };
+  }
+
+  const elapsed = Date.now() - claims.iat;
+  if (elapsed < DIRECT_VISIT_MIN_WAIT_MS) {
+    return {
+      ok: false,
+      statusCode: 425,
+      remainingMs: DIRECT_VISIT_MIN_WAIT_MS - elapsed,
+      error: 'Please view the sponsored ad page for a few seconds before unlocking.',
+    };
+  }
+
+  redeemedTokenJtis.add(claims.jti);
+  return {
+    ok: true,
+    statusCode: 200,
+    tokenJti: claims.jti,
+  };
 }
 
 export function getAdIntegrationDiagnostics() {

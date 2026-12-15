@@ -106,7 +106,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'dramaId', 'dramaTitle', 'dramaPosterUrl', 'thumbnailUrl', 'episodeNumber', 'title',
           'titleBn', 'description', 'bloggerPostUrl', 'embedUrl', 'embedProvider', 'youtubeUrl',
-          'durationSeconds', 'isFree', 'isPublished', 'adCampaignId', 'createdAt', 'updatedAt'
+          'durationSeconds', 'isFree', 'isPublished', 'adDirectLink', 'adCampaignId', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.dramaId) &&
         data.dramaTitle is string && data.dramaTitle.size() >= 1 && data.dramaTitle.size() <= 140 &&
@@ -126,6 +126,7 @@ service cloud.firestore {
         data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
         data.isFree is bool &&
         data.isPublished is bool &&
+        (!('adDirectLink' in data) || (data.adDirectLink is string && data.adDirectLink.size() <= 1000 && (data.adDirectLink.size() == 0 || isValidUrlString(data.adDirectLink, 1000)))) &&
         (!('adCampaignId' in data) || (data.adCampaignId is string && data.adCampaignId.size() <= 128)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -249,7 +250,7 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'dramaId', 'dramaTitle', 'dramaPosterUrl', 'thumbnailUrl', 'episodeNumber', 'title',
           'titleBn', 'description', 'bloggerPostUrl', 'embedUrl', 'embedProvider', 'youtubeUrl',
-          'durationSeconds', 'isFree', 'isPublished', 'adCampaignId', 'updatedAt'
+          'durationSeconds', 'isFree', 'isPublished', 'adDirectLink', 'adCampaignId', 'updatedAt'
         ]);
       allow delete: if isValidId(episodeId) && isAdmin();
     }

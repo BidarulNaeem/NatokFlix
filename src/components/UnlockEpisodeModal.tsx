@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, ExternalLink, Lock, ShieldCheck, X } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  Lock,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { auth } from '../lib/firebase';
 import { t } from '../lib/i18n';
@@ -15,6 +23,12 @@ interface AdSessionState {
   verificationMode: 's2s_webhook_required' | 'provider_unconfigured';
 }
 
+interface DirectVisitState {
+  visitToken: string;
+  minWaitSeconds: number;
+  expiresAt: number;
+}
+
 export function UnlockEpisodeModal({
   episode,
   campaign,
@@ -28,48 +42,110 @@ export function UnlockEpisodeModal({
 }) {
   const { language, viewerSessionKey, markEpisodeUnlocked } = useApp();
   const [session, setSession] = useState<AdSessionState | null>(null);
+  const [directVisit, setDirectVisit] = useState<DirectVisitState | null>(null);
   const [creatingSession, setCreatingSession] = useState(false);
   const [adLaunched, setAdLaunched] = useState(false);
+  const [remainingSeconds, setRemainingSeconds] = useState(0);
+  const [verifyingDirect, setVerifyingDirect] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [unlockSucceeded, setUnlockSucceeded] = useState(false);
 
   const epTitle = language === 'bn' && episode.titleBn ? episode.titleBn : episode.title;
-  const safeDestinationUrl =
-    campaign && isSafeExternalHttpUrl(campaign.destinationUrl) ? campaign.destinationUrl : null;
 
+  const safeEpisodeDirectLink =
+    episode.adDirectLink && isSafeExternalHttpUrl(episode.adDirectLink)
+      ? episode.adDirectLink.trim()
+      : null;
+  const safeCampaignUrl =
+    campaign && isSafeExternalHttpUrl(campaign.destinationUrl)
+      ? campaign.destinationUrl.trim()
+      : null;
+
+  const destinationUrl = safeEpisodeDirectLink || safeCampaignUrl;
+  // Direct link mode applies whenever the episode has a direct Adsterra link or the campaign doesn't use S2S webhook
+  const prefersDirectVisit = Boolean(safeEpisodeDirectLink) || (
+    Boolean(safeCampaignUrl) && session?.verificationMode === 'provider_unconfigured'
+  );
+
+  // Initialize direct-link visit token OR S2S campaign session
   useEffect(() => {
-    if (!campaign || !safeDestinationUrl) return;
+    if (!destinationUrl) return;
     let cancelled = false;
 
-    async function initSession() {
-      if (!campaign || !safeDestinationUrl) return;
+    async function init() {
+      if (!destinationUrl) return;
       setCreatingSession(true);
       setErrorMsg(null);
       try {
         const token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
-        const response = await fetch('/api/ads/session', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({
-            dramaId: episode.dramaId,
-            episodeId: episode.id,
-            campaignId: campaign.id,
-            provider: campaign.provider,
-            campaignIdentifier: campaign.campaignIdentifier,
-            destinationUrl: safeDestinationUrl,
-            viewerSessionKey,
-          }),
-        });
-        const data = (await response.json()) as AdSessionState & { error?: string };
-        if (!response.ok) {
-          throw new Error(data.error || 'Could not initialize rewarded ad session.');
+        if (safeEpisodeDirectLink) {
+          const res = await fetch('/api/ads/direct-start', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              dramaId: episode.dramaId,
+              episodeId: episode.id,
+              destinationUrl: safeEpisodeDirectLink,
+              viewerSessionKey,
+            }),
+          });
+          const data = (await res.json()) as DirectVisitState & { error?: string };
+          if (!res.ok || !data.visitToken) {
+            throw new Error(data.error || 'Could not prepare ad unlock link.');
+          }
+          if (!cancelled) {
+            setDirectVisit(data);
+          }
+          return;
         }
-        if (!cancelled) {
-          setSession(data);
+
+        if (campaign && safeCampaignUrl) {
+          const response = await fetch('/api/ads/session', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              dramaId: episode.dramaId,
+              episodeId: episode.id,
+              campaignId: campaign.id,
+              provider: campaign.provider,
+              campaignIdentifier: campaign.campaignIdentifier,
+              destinationUrl: safeCampaignUrl,
+              viewerSessionKey,
+            }),
+          });
+          const data = (await response.json()) as AdSessionState & { error?: string };
+          if (!response.ok) {
+            throw new Error(data.error || 'Could not initialize rewarded ad session.');
+          }
+          if (!cancelled) {
+            setSession(data);
+          }
+          if (data.verificationMode === 'provider_unconfigured') {
+            const directRes = await fetch('/api/ads/direct-start', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+              },
+              body: JSON.stringify({
+                dramaId: episode.dramaId,
+                episodeId: episode.id,
+                destinationUrl: safeCampaignUrl,
+                viewerSessionKey,
+              }),
+            });
+            const directData = (await directRes.json()) as DirectVisitState & { error?: string };
+            if (directRes.ok && directData.visitToken && !cancelled) {
+              setDirectVisit(directData);
+            }
+          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -82,14 +158,142 @@ export function UnlockEpisodeModal({
       }
     }
 
-    void initSession();
+    void init();
     return () => {
       cancelled = true;
     };
-  }, [campaign, episode.dramaId, episode.id, safeDestinationUrl, viewerSessionKey]);
+  }, [
+    campaign,
+    destinationUrl,
+    episode.dramaId,
+    episode.id,
+    safeCampaignUrl,
+    safeEpisodeDirectLink,
+    viewerSessionKey,
+  ]);
+
+  // Direct-link countdown & server verification
+  useEffect(() => {
+    if (!adLaunched || !prefersDirectVisit || !directVisit || unlockSucceeded) return;
+
+    const waitSeconds = directVisit.minWaitSeconds || 5;
+    setRemainingSeconds(waitSeconds);
+
+    const interval = window.setInterval(() => {
+      setRemainingSeconds((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(interval);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(interval);
+  }, [adLaunched, directVisit, prefersDirectVisit, unlockSucceeded]);
 
   useEffect(() => {
-    if (!adLaunched || !session || unlockSucceeded) return;
+    if (
+      !adLaunched ||
+      !prefersDirectVisit ||
+      !directVisit ||
+      remainingSeconds > 0 ||
+      verifyingDirect ||
+      unlockSucceeded
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    async function completeVisit() {
+      if (!directVisit) return;
+      setVerifyingDirect(true);
+      setErrorMsg(null);
+      try {
+        const token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+        const res = await fetch('/api/ads/direct-complete', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            visitToken: directVisit.visitToken,
+            dramaId: episode.dramaId,
+            episodeId: episode.id,
+            viewerSessionKey,
+          }),
+        });
+        const data = (await res.json()) as {
+          unlocked?: boolean;
+          tokenJti?: string;
+          verifiedProvider?: string;
+          remainingMs?: number;
+          error?: string;
+        };
+
+        if (res.status === 425 && typeof data.remainingMs === 'number') {
+          if (!cancelled) {
+            setRemainingSeconds(Math.max(1, Math.ceil(data.remainingMs / 1000)));
+          }
+          return;
+        }
+
+        if (!res.ok || !data.unlocked || !data.tokenJti) {
+          throw new Error(data.error || 'Unable to verify sponsored ad visit.');
+        }
+
+        await markEpisodeUnlocked({
+          dramaId: episode.dramaId,
+          episodeId: episode.id,
+          campaignId: campaign?.id,
+          tokenJti: data.tokenJti,
+          verifiedProvider: data.verifiedProvider || 'adsterra-direct',
+        });
+
+        if (!cancelled) {
+          setUnlockSucceeded(true);
+          setStatusMessage(
+            language === 'bn'
+              ? 'বিজ্ঞাপন দেখা সফল হয়েছে! এপিসোড আনলক করা হয়েছে।'
+              : 'Ad visit verified. Episode unlocked!',
+          );
+          onUnlocked();
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setErrorMsg(err instanceof Error ? err.message : 'Unable to unlock episode.');
+        }
+      } finally {
+        if (!cancelled) {
+          setVerifyingDirect(false);
+        }
+      }
+    }
+
+    void completeVisit();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    adLaunched,
+    campaign?.id,
+    directVisit,
+    episode.dramaId,
+    episode.id,
+    language,
+    markEpisodeUnlocked,
+    onUnlocked,
+    prefersDirectVisit,
+    remainingSeconds,
+    unlockSucceeded,
+    verifyingDirect,
+    viewerSessionKey,
+  ]);
+
+  // S2S webhook polling fallback (only when S2S webhook verification is active without a direct link)
+  useEffect(() => {
+    if (!adLaunched || prefersDirectVisit || !session || unlockSucceeded) return;
 
     const timer = window.setInterval(async () => {
       try {
@@ -162,10 +366,15 @@ export function UnlockEpisodeModal({
     episode.id,
     markEpisodeUnlocked,
     onUnlocked,
+    prefersDirectVisit,
     session,
     unlockSucceeded,
     viewerSessionKey,
   ]);
+
+  const readyToClick = prefersDirectVisit
+    ? Boolean(destinationUrl && directVisit && !creatingSession)
+    : Boolean(destinationUrl && session && !creatingSession);
 
   return (
     <div
@@ -199,35 +408,18 @@ export function UnlockEpisodeModal({
           </button>
         </div>
 
-        <p className="text-sm text-zinc-300 leading-relaxed">{t(language, 'episodeLockedDesc')}</p>
+        <p className="text-sm text-zinc-300 leading-relaxed">
+          {language === 'bn'
+            ? 'এই এপিসোডটি লক করা আছে। নিচের বাটনে ক্লিক করে স্পন্সরড বিজ্ঞাপনটি ভিজিট করলে এপিসোডটি আনলক হয়ে যাবে।'
+            : t(language, 'episodeLockedDesc')}
+        </p>
 
-        {campaign && safeDestinationUrl ? (
-          <div className="rounded-xl bg-[#09090B] border border-white/10 p-4 space-y-2.5 text-xs">
-            <div className="flex items-center justify-between text-zinc-300">
-              <span>Campaign</span>
-              <span className="font-medium text-white">{campaign.name}</span>
-            </div>
-            <div className="flex items-center justify-between text-zinc-400">
-              <span>Provider</span>
-              <span className="font-mono-tabular text-zinc-200">{campaign.provider}</span>
-            </div>
-            <div className="flex items-center justify-between text-zinc-400">
-              <span>Campaign ID</span>
-              <span className="font-mono-tabular text-zinc-200">{campaign.campaignIdentifier}</span>
-            </div>
-            <div className="flex items-center justify-between text-zinc-400">
-              <span>Reward Requirement</span>
-              <span className="font-mono-tabular text-zinc-200">
-                {campaign.rewardDurationSeconds}s · S2S Verified
-              </span>
-            </div>
-          </div>
-        ) : (
+        {!destinationUrl && (
           <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 p-4 flex items-start gap-3 text-xs text-amber-200">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
             <span>
-              No active rewarded advertisement campaign is linked to this episode yet. An
-              administrator must assign an active campaign in the Admin Studio.
+              No Adsterra Direct Link or active rewarded ad campaign is assigned to this episode
+              yet. Add a direct link in the Admin Dashboard to enable unlocking.
             </span>
           </div>
         )}
@@ -246,7 +438,29 @@ export function UnlockEpisodeModal({
           </div>
         ) : (
           <>
-            {adLaunched && session && (
+            {adLaunched && prefersDirectVisit && (
+              <div className="rounded-xl bg-zinc-900 border border-white/10 p-4 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-medium text-white">
+                  <Clock className="w-4 h-4 text-amber-400" />
+                  <span>
+                    {verifyingDirect
+                      ? language === 'bn'
+                        ? 'আনলক যাচাই করা হচ্ছে...'
+                        : 'Verifying and unlocking...'
+                      : language === 'bn'
+                        ? `অনুগ্রহ করে স্পন্সরড পেজটি দেখুন (${remainingSeconds} সেকেন্ড)...`
+                        : `Viewing sponsored page (${remainingSeconds}s remaining)...`}
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  {language === 'bn'
+                    ? 'সময় শেষ হলেই এপিসোডটি স্বয়ংক্রিয়ভাবে আনলক হয়ে চালু হবে।'
+                    : 'Your episode will unlock automatically once the brief verification finishes.'}
+                </p>
+              </div>
+            )}
+
+            {adLaunched && !prefersDirectVisit && session && (
               <div className="rounded-xl bg-zinc-900 border border-white/10 p-4 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-medium text-white">
                   <ShieldCheck className="w-4 h-4 text-rose-400" />
@@ -255,22 +469,18 @@ export function UnlockEpisodeModal({
                 <p className="text-xs text-zinc-400 leading-relaxed">
                   {t(language, 'noAutoFakeUnlock')}
                 </p>
-                <p className="text-[11px] font-mono-tabular text-zinc-500 break-all">
-                  Session: {session.sessionId} · Mode:{' '}
-                  {session.webhookSecretConfigured ? 'S2S HMAC Ready' : 'Callback Secret Pending'}
-                </p>
               </div>
             )}
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
-              {campaign && safeDestinationUrl && (
+              {destinationUrl && (
                 <a
-                  href={safeDestinationUrl}
+                  href={destinationUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => setAdLaunched(true)}
                   className={`flex-1 min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
-                    creatingSession || !session ? 'pointer-events-none opacity-60' : ''
+                    !readyToClick ? 'pointer-events-none opacity-60' : ''
                   }`}
                 >
                   <span>{t(language, 'watchAdToUnlock')}</span>

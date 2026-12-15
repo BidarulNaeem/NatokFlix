@@ -94,6 +94,7 @@ function normalizeEpisode(e: Episode): Episode {
     embedUrl: e.embedUrl || '',
     embedProvider: e.embedProvider || '',
     youtubeUrl: e.youtubeUrl || '',
+    adDirectLink: e.adDirectLink || '',
     adCampaignId: e.adCampaignId || '',
   };
 }
@@ -703,6 +704,9 @@ export async function saveEpisodeAdmin(
   );
   const cleanIsFree = Boolean(input.isFree);
   const cleanIsPublished = Boolean(input.isPublished);
+  const cleanAdDirectLink = cleanIsFree
+    ? ''
+    : (input.adDirectLink || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX);
   const cleanAdCampaignId = cleanIsFree
     ? ''
     : (input.adCampaignId || '').trim().slice(0, SCHEMA_LIMITS.ID_MAX);
@@ -712,6 +716,9 @@ export async function saveEpisodeAdmin(
   }
   if (cleanThumbnail && !isSafeHttpOrAssetUrl(cleanThumbnail)) {
     throw new Error('Episode thumbnail URL must be a valid https:// or asset URL.');
+  }
+  if (cleanAdDirectLink && !isSafeExternalHttpUrl(cleanAdDirectLink)) {
+    throw new Error('Adsterra Direct Link must be a valid public https:// or http:// URL.');
   }
 
   const rawEmbedInput = (input.embedCode || input.embedUrl || input.youtubeUrl || '').trim();
@@ -769,6 +776,7 @@ export async function saveEpisodeAdmin(
       durationSeconds: cleanDuration,
       isFree: cleanIsFree,
       isPublished: cleanIsPublished,
+      adDirectLink: cleanAdDirectLink,
       adCampaignId: cleanAdCampaignId,
     };
 

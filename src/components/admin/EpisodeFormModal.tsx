@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, Code2, Info, Upload, X } from 'lucide-react';
+import { CheckCircle2, Code2, Info, Link2, Lock, Upload, X } from 'lucide-react';
 import { formatReadableFirestoreError } from '../../lib/firebase';
 import {
   generateStableDocId,
@@ -8,6 +8,7 @@ import {
 } from '../../lib/firestoreService';
 import {
   formatIframeFromEmbedUrl,
+  isSafeExternalHttpUrl,
   isSafeHttpOrAssetUrl,
   parseAndValidateYouTubeEmbed,
   resolveEpisodeEmbed,
@@ -28,6 +29,7 @@ export interface EpisodeFormState {
   durationSeconds: number;
   isFree: boolean;
   isPublished: boolean;
+  adDirectLink: string;
   adCampaignId: string;
 }
 
@@ -48,6 +50,7 @@ export function buildNewEpisodeState(
     durationSeconds: 600,
     isFree: nextEpisodeNumber === 1,
     isPublished: true,
+    adDirectLink: '',
     adCampaignId: defaultCampaignId,
   };
 }
@@ -71,6 +74,7 @@ export function buildEditEpisodeState(ep: Episode): EpisodeFormState {
     durationSeconds: ep.durationSeconds,
     isFree: ep.isFree,
     isPublished: ep.isPublished,
+    adDirectLink: ep.adDirectLink || '',
     adCampaignId: ep.adCampaignId || '',
   };
 }
@@ -151,6 +155,18 @@ export function EpisodeFormModal({
       }
     }
 
+    const trimmedDirectLink = form.adDirectLink.trim();
+    if (!form.isFree) {
+      if (trimmedDirectLink && !isSafeExternalHttpUrl(trimmedDirectLink)) {
+        setErrorMsg('Adsterra Direct Link must be a valid public https:// or http:// URL.');
+        return;
+      }
+      if (!trimmedDirectLink && !form.adCampaignId.trim()) {
+        setErrorMsg('Locked episode requires an Adsterra Direct Link (or a selected Ad Campaign).');
+        return;
+      }
+    }
+
     setSaving(true);
     try {
       if (keepLegacyBlogger && form.legacyBloggerPostUrl) {
@@ -171,6 +187,7 @@ export function EpisodeFormModal({
           durationSeconds: form.durationSeconds,
           isFree: form.isFree,
           isPublished: form.isPublished,
+          adDirectLink: form.isFree ? '' : trimmedDirectLink,
           adCampaignId: form.isFree ? '' : form.adCampaignId,
         });
       } else {
@@ -196,6 +213,7 @@ export function EpisodeFormModal({
           durationSeconds: form.durationSeconds,
           isFree: form.isFree,
           isPublished: form.isPublished,
+          adDirectLink: form.isFree ? '' : trimmedDirectLink,
           adCampaignId: form.isFree ? '' : form.adCampaignId,
         });
       }
@@ -431,24 +449,6 @@ export function EpisodeFormModal({
               className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#09090B] border border-white/10 text-sm text-white font-mono-tabular"
             />
           </label>
-
-          {!form.isFree && (
-            <label className="block space-y-1.5 text-xs text-zinc-300">
-              <span>Rewarded Ad Campaign</span>
-              <select
-                value={form.adCampaignId}
-                onChange={(e) => setForm({ ...form, adCampaignId: e.target.value })}
-                className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#09090B] border border-white/10 text-sm text-white"
-              >
-                <option value="">Default Active Campaign</option>
-                {campaigns.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.provider})
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
         </div>
 
         <label className="block space-y-1.5 text-xs text-zinc-300">
@@ -466,11 +466,14 @@ export function EpisodeFormModal({
           <label className="inline-flex items-center gap-2 cursor-pointer">
             <input
               type="checkbox"
-              checked={form.isFree}
-              onChange={(e) => setForm({ ...form, isFree: e.target.checked })}
+              checked={!form.isFree}
+              onChange={(e) => setForm({ ...form, isFree: !e.target.checked })}
               className="rounded border-zinc-700 bg-zinc-900 text-rose-600"
             />
-            <span>Free Episode (No Ad Required)</span>
+            <span className="inline-flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-amber-400" />
+              <span>Lock Episode (Adsterra Direct Link / Ad Required)</span>
+            </span>
           </label>
 
           <label className="inline-flex items-center gap-2 cursor-pointer">
@@ -483,6 +486,47 @@ export function EpisodeFormModal({
             <span>Published</span>
           </label>
         </div>
+
+        {!form.isFree && (
+          <div className="rounded-xl bg-[#09090B] border border-amber-500/30 p-4 space-y-3">
+            <label className="block space-y-1.5 text-xs text-zinc-200">
+              <span className="font-medium flex items-center gap-1.5 text-amber-300">
+                <Link2 className="w-3.5 h-3.5" />
+                <span>Adsterra Direct Link URL {form.adCampaignId ? '(Optional if Campaign Selected)' : '*'}</span>
+              </span>
+              <input
+                type="url"
+                required={!form.adCampaignId}
+                maxLength={SCHEMA_LIMITS.URL_MAX}
+                placeholder="https://www.profitablecpmrate.com/..."
+                value={form.adDirectLink}
+                onChange={(e) => setForm({ ...form, adDirectLink: e.target.value })}
+                className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#141418] border border-white/10 text-xs sm:text-sm text-white font-mono-tabular"
+              />
+              <span className="block text-[11px] text-zinc-400">
+                দর্শক এই লক করা এপিসোডে ক্লিক করলে প্রথমে এই Adsterra ডিরেক্ট লিংকে যাবে, তারপর এপিসোডটি আনলক হয়ে প্লে হবে।
+              </span>
+            </label>
+
+            {campaigns.length > 0 && (
+              <label className="block space-y-1.5 text-xs text-zinc-400">
+                <span>Or Use Saved Ad Campaign (Optional)</span>
+                <select
+                  value={form.adCampaignId}
+                  onChange={(e) => setForm({ ...form, adCampaignId: e.target.value })}
+                  className="w-full min-h-[38px] px-3 py-2 rounded-xl bg-[#141418] border border-white/10 text-xs text-white"
+                >
+                  <option value="">Use Adsterra Direct Link above</option>
+                  {campaigns.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.provider})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        )}
 
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/10">
           <button

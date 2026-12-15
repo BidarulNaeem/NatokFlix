@@ -16,7 +16,9 @@ import {
   type AuthenticatedRequest,
 } from './auth.js';
 import {
+  completeDirectAdVisit,
   createAdSession,
+  createDirectAdVisitToken,
   getAdIntegrationDiagnostics,
   getAdSessionStatus,
   isSafeExternalHttpUrl,
@@ -365,6 +367,59 @@ export function createApiApp(): express.Express {
       campaignId: result.claims.campaignId,
       tokenJti: result.claims.jti,
       verifiedProvider: result.claims.verifiedProvider,
+      unlockedAt: Date.now(),
+    });
+  });
+
+  app.post('/api/ads/direct-start', verifyOptionalAuth, (req: AuthenticatedRequest, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const { dramaId, episodeId, destinationUrl, viewerSessionKey } = body;
+
+    if (!isValidId(dramaId) || !isValidId(episodeId)) {
+      res.status(400).json({ error: 'Invalid dramaId or episodeId.' });
+      return;
+    }
+    if (!isSafeExternalHttpUrl(destinationUrl)) {
+      res.status(400).json({ error: 'Direct link URL must be a valid public http(s) URL.' });
+      return;
+    }
+
+    const viewerKey = resolveViewerKey(req, viewerSessionKey);
+    const issued = createDirectAdVisitToken({
+      dramaId,
+      episodeId,
+      viewerKey,
+    });
+
+    res.status(201).json(issued);
+  });
+
+  app.post('/api/ads/direct-complete', verifyOptionalAuth, (req: AuthenticatedRequest, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const { visitToken, dramaId, episodeId, viewerSessionKey } = body;
+
+    if (typeof visitToken !== 'string' || !isValidId(dramaId) || !isValidId(episodeId)) {
+      res.status(400).json({ error: 'Invalid visitToken, dramaId, or episodeId.' });
+      return;
+    }
+
+    const viewerKey = resolveViewerKey(req, viewerSessionKey);
+    const result = completeDirectAdVisit(visitToken, dramaId, episodeId, viewerKey);
+
+    if (!result.ok || !result.tokenJti) {
+      res.status(result.statusCode).json({
+        error: result.error || 'Ad visit verification failed.',
+        remainingMs: result.remainingMs,
+      });
+      return;
+    }
+
+    res.json({
+      unlocked: true,
+      dramaId,
+      episodeId,
+      tokenJti: result.tokenJti,
+      verifiedProvider: 'adsterra-direct',
       unlockedAt: Date.now(),
     });
   });

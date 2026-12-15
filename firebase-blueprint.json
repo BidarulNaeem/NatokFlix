@@ -199,6 +199,11 @@
         "isPublished": {
           "type": "boolean"
         },
+        "adDirectLink": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Optional external Adsterra or sponsor direct link required to unlock a locked episode."
+        },
         "adCampaignId": {
           "type": "string",
           "maxLength": 128

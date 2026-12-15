@@ -253,11 +253,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const isEpisodeUnlocked = useCallback(
     (episode: Episode): boolean => {
       if (episode.isFree) return true;
-      if (isAdmin) return true;
       if (sessionUnlocks[episode.id]) return true;
       return false;
     },
-    [isAdmin, sessionUnlocks],
+    [sessionUnlocks],
   );
 
   const markEpisodeUnlocked = useCallback(
