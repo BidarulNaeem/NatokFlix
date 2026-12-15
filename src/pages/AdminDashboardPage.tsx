@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  AlertCircle,
+  CheckCircle2,
   Clapperboard,
+  Database,
   ExternalLink,
   Film,
   KeyRound,
   LayoutDashboard,
   LogOut,
   Megaphone,
+  RefreshCw,
   Settings,
   Shield,
 } from 'lucide-react';
@@ -18,8 +22,8 @@ import { AdminOverviewPanel } from '../components/admin/AdminOverviewPanel';
 import { AdminSecurityPanel } from '../components/admin/AdminSecurityPanel';
 import { AdminSettingsPanel } from '../components/admin/AdminSettingsPanel';
 import { useApp } from '../contexts/AppContext';
+import { ADMIN_OWNER_EMAIL, formatReadableFirestoreError } from '../lib/firebase';
 import {
-  fetchAdminDashboardCounts,
   fetchAllCampaignsAdmin,
   fetchAllDramasAdmin,
   fetchAllEpisodesAdmin,
@@ -35,6 +39,12 @@ export function AdminDashboardPage() {
     isAdmin,
     adminRole,
     adminVerifying,
+    firebaseAuthReady,
+    firebaseAdminAuthorized,
+    firebaseAdminEmail,
+    firebaseConnecting,
+    firebaseAuthError,
+    connectFirebaseAdmin,
     settings,
     refreshSettings,
     logoutAdmin,
@@ -51,31 +61,46 @@ export function AdminDashboardPage() {
   const [dramas, setDramas] = useState<Drama[]>([]);
   const [episodes, setEpisodes] = useState<Episode[]>([]);
   const [campaigns, setCampaigns] = useState<AdCampaign[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
+    if (!firebaseAdminAuthorized) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setLoadError(null);
     try {
-      const [c, d, e, camps] = await Promise.all([
-        fetchAdminDashboardCounts(),
+      const [d, e, camps] = await Promise.all([
         fetchAllDramasAdmin(),
         fetchAllEpisodesAdmin(),
         fetchAllCampaignsAdmin(),
       ]);
-      setCounts(c);
+      const published = d.filter((item) => item.isPublished).length;
+      setCounts({
+        totalDramas: d.length,
+        publishedDramas: published,
+        draftDramas: Math.max(0, d.length - published),
+        totalEpisodes: e.length,
+      });
       setDramas(d);
       setEpisodes(e);
       setCampaigns(camps);
+    } catch (err) {
+      setLoadError(
+        formatReadableFirestoreError(err, 'Failed to load catalog from Firebase Firestore.'),
+      );
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [firebaseAdminAuthorized]);
 
   useEffect(() => {
-    if (adminSessionReady && adminUser && isAdmin) {
+    if (adminSessionReady && adminUser && isAdmin && firebaseAuthReady && firebaseAdminAuthorized) {
       void loadAll();
     }
-  }, [adminSessionReady, adminUser, isAdmin, loadAll]);
+  }, [adminSessionReady, adminUser, isAdmin, firebaseAuthReady, firebaseAdminAuthorized, loadAll]);
 
   if (!adminSessionReady || adminVerifying) {
     return (
@@ -146,7 +171,14 @@ export function AdminDashboardPage() {
         <div className="p-4 border-t border-white/10 space-y-3">
           <div className="text-xs">
             <p className="text-white font-medium truncate">{adminUser.username}</p>
-            <p className="text-zinc-500 capitalize">{(adminRole || 'super_admin').replace('_', ' ')}</p>
+            <p className="text-zinc-500 capitalize">
+              {(adminRole || 'super_admin').replace('_', ' ')}
+            </p>
+            {firebaseAdminAuthorized && firebaseAdminEmail && (
+              <p className="text-[11px] text-emerald-400 truncate mt-1">
+                Firestore: {firebaseAdminEmail}
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <Link
@@ -186,21 +218,29 @@ export function AdminDashboardPage() {
             )}
           </div>
 
-          <div className="flex items-center gap-3 lg:hidden">
-            <Link
-              to="/"
-              className="min-h-[36px] px-3 rounded-lg bg-zinc-900 border border-white/10 text-xs text-zinc-200 inline-flex items-center gap-1.5"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>Site</span>
-            </Link>
-            <button
-              type="button"
-              onClick={() => void logoutAdmin()}
-              className="min-h-[36px] px-3 rounded-lg bg-zinc-900 border border-white/10 text-xs text-zinc-200"
-            >
-              Sign Out
-            </button>
+          <div className="flex items-center gap-2.5">
+            {firebaseAdminAuthorized && (
+              <span className="hidden sm:inline-flex items-center gap-1.5 text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-1 rounded-lg">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Firestore Synced</span>
+              </span>
+            )}
+            <div className="flex items-center gap-2 lg:hidden">
+              <Link
+                to="/"
+                className="min-h-[36px] px-3 rounded-lg bg-zinc-900 border border-white/10 text-xs text-zinc-200 inline-flex items-center gap-1.5"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Site</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => void logoutAdmin()}
+                className="min-h-[36px] px-3 rounded-lg bg-zinc-900 border border-white/10 text-xs text-zinc-200"
+              >
+                Sign Out
+              </button>
+            </div>
           </div>
         </header>
 
@@ -222,7 +262,54 @@ export function AdminDashboardPage() {
           ))}
         </div>
 
-        <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto space-y-6">
+          {/* Firestore Authorization Gate (Inside Password-Protected Admin Studio) */}
+          {firebaseAuthReady && !firebaseAdminAuthorized && activeTab !== 'security' && (
+            <div className="rounded-2xl bg-[#141418] border border-amber-500/30 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1.5">
+                <h2 className="text-base font-semibold text-white flex items-center gap-2">
+                  <Database className="w-4 h-4 text-amber-400" />
+                  <span>Connect Cloud Database (Firestore) to Manage &amp; Save Permanently</span>
+                </h2>
+                <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                  Your admin session (<span className="font-medium text-white">{adminUser.username}</span>) is verified. To read draft items and save dramas, episodes, campaigns, and settings permanently in Firebase Firestore, authorize with your Firebase owner account (
+                  <span className="font-mono-tabular text-zinc-200">{ADMIN_OWNER_EMAIL}</span>).
+                </p>
+                {firebaseAuthError && (
+                  <p className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-lg p-2.5">
+                    {firebaseAuthError}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={firebaseConnecting}
+                onClick={() => void connectFirebaseAdmin()}
+                className="min-h-[42px] px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0 transition-colors"
+              >
+                <Database className="w-4 h-4" />
+                <span>{firebaseConnecting ? 'Connecting...' : 'Connect Cloud Database'}</span>
+              </button>
+            </div>
+          )}
+
+          {loadError && (
+            <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-rose-200">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <span>{loadError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadAll()}
+                className="min-h-[34px] px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-100 inline-flex items-center gap-1.5 shrink-0"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Retry</span>
+              </button>
+            </div>
+          )}
+
           {loading && activeTab !== 'security' ? (
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               {Array.from({ length: 4 }).map((_, i) => (
@@ -234,8 +321,11 @@ export function AdminDashboardPage() {
               {activeTab === 'dashboard' && (
                 <AdminOverviewPanel
                   counts={counts}
-                  adminUid={adminUser.username}
-                  onReload={loadAll}
+                  dramas={dramas}
+                  episodes={episodes}
+                  campaigns={campaigns}
+                  settings={settings}
+                  firebaseAdminAuthorized={firebaseAdminAuthorized}
                   onNavigateTab={(tab) => handleSelectTab(tab)}
                 />
               )}

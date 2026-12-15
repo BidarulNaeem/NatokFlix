@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Info, Link2, Upload, X } from 'lucide-react';
+import { formatReadableFirestoreError } from '../../lib/firebase';
 import {
   fetchBloggerAllowedDomainsAdmin,
+  generateStableDocId,
   saveEpisodeAdmin,
   uploadImageToStorage,
 } from '../../lib/firestoreService';
@@ -82,9 +84,10 @@ export function EpisodeFormModal({
   campaigns: AdCampaign[];
   lockDramaSelection?: boolean;
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: (message?: string) => Promise<void>;
 }) {
   const [form, setForm] = useState<EpisodeFormState>(initialState);
+  const [stableId] = useState<string>(() => initialState.id || generateStableDocId('ep'));
   const [saving, setSaving] = useState(false);
   const [uploadingThumb, setUploadingThumb] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -120,7 +123,9 @@ export function EpisodeFormModal({
       const url = await uploadImageToStorage(file, 'posters');
       setForm((prev) => ({ ...prev, thumbnailUrl: url }));
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Thumbnail upload failed.');
+      setErrorMsg(
+        formatReadableFirestoreError(err, 'Thumbnail upload failed. Paste an HTTPS image URL instead.'),
+      );
     } finally {
       setUploadingThumb(false);
     }
@@ -128,6 +133,7 @@ export function EpisodeFormModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setErrorMsg(null);
 
     if (!parentDrama) {
@@ -142,7 +148,7 @@ export function EpisodeFormModal({
 
     if (form.thumbnailUrl.trim() && !isSafeHttpOrAssetUrl(form.thumbnailUrl)) {
       setErrorMsg(
-        'Episode thumbnail URL must be a valid https://, /uploads/, or /src/assets/ image URL.',
+        'Episode thumbnail URL must be a valid https:// or /src/assets/ image URL.',
       );
       return;
     }
@@ -156,7 +162,7 @@ export function EpisodeFormModal({
     setSaving(true);
     try {
       await saveEpisodeAdmin({
-        id: form.id,
+        id: stableId,
         dramaId: parentDrama.id,
         dramaTitle: parentDrama.title,
         dramaPosterUrl: parentDrama.posterUrl,
@@ -173,11 +179,18 @@ export function EpisodeFormModal({
         isFree: form.isFree,
         isPublished: form.isPublished,
         adCampaignId: form.isFree ? '' : form.adCampaignId,
+        customAllowedDomains,
       });
-      await onSaved();
+      await onSaved(
+        form.id
+          ? `Episode "${form.title.trim()}" updated and verified in Firestore.`
+          : `Episode "${form.title.trim()}" saved permanently to Firestore.`,
+      );
       onClose();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save episode.');
+      setErrorMsg(
+        formatReadableFirestoreError(err, 'Failed to save episode to Firestore. Please retry.'),
+      );
     } finally {
       setSaving(false);
     }
@@ -206,9 +219,10 @@ export function EpisodeFormModal({
           </div>
           <button
             type="button"
+            disabled={saving}
             onClick={onClose}
             aria-label="Close modal"
-            className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5"
+            className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 disabled:opacity-40"
           >
             <X className="w-5 h-5" />
           </button>
@@ -452,8 +466,9 @@ export function EpisodeFormModal({
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/10">
           <button
             type="button"
+            disabled={saving}
             onClick={onClose}
-            className="min-h-[40px] px-4 py-2 rounded-xl bg-zinc-900 border border-white/10 text-sm text-zinc-300"
+            className="min-h-[40px] px-4 py-2 rounded-xl bg-zinc-900 border border-white/10 text-sm text-zinc-300 disabled:opacity-40"
           >
             Cancel
           </button>
@@ -462,7 +477,7 @@ export function EpisodeFormModal({
             disabled={saving}
             className="min-h-[40px] px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-sm font-semibold"
           >
-            {saving ? 'Saving...' : 'Save Episode'}
+            {saving ? 'Saving to Firestore...' : 'Save Episode'}
           </button>
         </div>
       </form>

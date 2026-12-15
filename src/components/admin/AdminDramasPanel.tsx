@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertCircle,
+  CheckCircle2,
   Clapperboard,
   Edit2,
   Eye,
@@ -11,9 +13,12 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { formatReadableFirestoreError } from '../../lib/firebase';
 import {
   deleteDramaAdmin,
+  generateStableDocId,
   saveDramaAdmin,
+  setDramaPublishedAdmin,
   uploadImageToStorage,
 } from '../../lib/firestoreService';
 import { isSafeHttpOrAssetUrl, SCHEMA_LIMITS, slugify } from '../../lib/validation';
@@ -22,6 +27,7 @@ import { DramaEpisodesManager } from './DramaEpisodesManager';
 
 interface DramaFormState {
   id?: string;
+  draftId: string;
   title: string;
   titleBn: string;
   slug: string;
@@ -40,6 +46,7 @@ interface DramaFormState {
 }
 
 const emptyDramaForm = (defaultCategory: string): DramaFormState => ({
+  draftId: generateStableDocId('drama'),
   title: '',
   titleBn: '',
   slug: '',
@@ -94,8 +101,11 @@ export function AdminDramasPanel({
 }) {
   const [editing, setEditing] = useState<DramaFormState | null>(null);
   const [saving, setSaving] = useState(false);
+  const [publishingId, setPublishingId] = useState<string | null>(null);
   const [uploadingField, setUploadingField] = useState<'poster' | 'cover' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [panelErrorMsg, setPanelErrorMsg] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Drama | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -119,8 +129,11 @@ export function AdminDramasPanel({
 
   const openEdit = (d: Drama) => {
     setErrorMsg(null);
+    setPanelErrorMsg(null);
+    setToastMsg(null);
     setEditing({
       id: d.id,
+      draftId: d.id,
       title: d.title,
       titleBn: d.titleBn || '',
       slug: d.slug,
@@ -155,9 +168,10 @@ export function AdminDramasPanel({
       );
     } catch (err) {
       setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Image upload failed. Use PNG, JPEG, or WebP (max 5 MB) or paste an HTTPS image URL.',
+        formatReadableFirestoreError(
+          err,
+          'Image upload failed. Paste a permanent HTTPS image URL instead.',
+        ),
       );
     } finally {
       setUploadingField(null);
@@ -166,8 +180,10 @@ export function AdminDramasPanel({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editing) return;
+    if (!editing || saving) return;
     setErrorMsg(null);
+    setPanelErrorMsg(null);
+    setToastMsg(null);
 
     if (!editing.title.trim()) {
       setErrorMsg('Drama title is required.');
@@ -178,15 +194,18 @@ export function AdminDramasPanel({
       return;
     }
     if (!isSafeHttpOrAssetUrl(editing.posterUrl) || !isSafeHttpOrAssetUrl(editing.coverUrl)) {
-      setErrorMsg('Poster and Cover URLs must be valid https://, /uploads/, or /src/assets/ URLs.');
+      setErrorMsg('Poster and Cover URLs must be valid https:// or /src/assets/ URLs.');
       return;
     }
+
+    const isUpdate = Boolean(editing.id);
+    const savedTitle = editing.title.trim();
 
     setSaving(true);
     try {
       await saveDramaAdmin(
         {
-          id: editing.id,
+          id: editing.draftId,
           title: editing.title,
           titleBn: editing.titleBn,
           slug: slugify(editing.slug || editing.title),
@@ -205,31 +224,51 @@ export function AdminDramasPanel({
         },
         adminUid,
       );
-      setEditing(null);
       await onReload();
+      setEditing(null);
+      setToastMsg(
+        isUpdate
+          ? `Drama "${savedTitle}" updated and verified in Firestore.`
+          : `Drama "${savedTitle}" saved permanently to Firestore.`,
+      );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save drama.');
+      setErrorMsg(
+        formatReadableFirestoreError(err, 'Failed to save drama to Firestore. Please retry.'),
+      );
     } finally {
       setSaving(false);
     }
   };
 
   const handleTogglePublish = async (d: Drama) => {
-    await saveDramaAdmin(
-      {
-        ...d,
-        id: d.id,
-        status: d.status === 'Completed' ? 'Completed' : 'Ongoing',
-        isPublished: !d.isPublished,
-      },
-      adminUid,
-    );
-    await onReload();
+    if (publishingId) return;
+    setPublishingId(d.id);
+    setPanelErrorMsg(null);
+    setToastMsg(null);
+    const nextPublished = !d.isPublished;
+    try {
+      await setDramaPublishedAdmin(d.id, nextPublished);
+      await onReload();
+      setToastMsg(
+        nextPublished
+          ? `"${d.title}" is now published and live in Firestore.`
+          : `"${d.title}" moved to Draft in Firestore.`,
+      );
+    } catch (err) {
+      setPanelErrorMsg(
+        formatReadableFirestoreError(err, 'Failed to update drama publish status.'),
+      );
+    } finally {
+      setPublishingId(null);
+    }
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleting) return;
     setDeleting(true);
+    setPanelErrorMsg(null);
+    setToastMsg(null);
+    const deletedTitle = deleteTarget.title;
     try {
       await deleteDramaAdmin(deleteTarget.id);
       if (selectedDramaId === deleteTarget.id) {
@@ -237,6 +276,11 @@ export function AdminDramasPanel({
       }
       setDeleteTarget(null);
       await onReload();
+      setToastMsg(`Drama "${deletedTitle}" and its episodes were deleted from Firestore.`);
+    } catch (err) {
+      setPanelErrorMsg(
+        formatReadableFirestoreError(err, 'Failed to delete drama from Firestore.'),
+      );
     } finally {
       setDeleting(false);
     }
@@ -259,7 +303,6 @@ export function AdminDramasPanel({
     });
   }, [dramas, searchText, categoryFilter, statusFilter, publishFilter]);
 
-  // Nested Drama -> Manage Episodes View
   if (selectedDrama) {
     return (
       <DramaEpisodesManager
@@ -275,6 +318,43 @@ export function AdminDramasPanel({
 
   return (
     <div className="space-y-5">
+      {toastMsg && (
+        <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3.5 text-xs text-emerald-200 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{toastMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setToastMsg(null)}
+            aria-label="Dismiss notification"
+            className="text-emerald-300 hover:text-white"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {panelErrorMsg && (
+        <div
+          role="alert"
+          className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-3.5 text-xs text-rose-200 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{panelErrorMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPanelErrorMsg(null)}
+            aria-label="Dismiss error"
+            className="text-rose-300 hover:text-white"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Search, Filters & Add Drama CTA */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5 flex-1">
@@ -330,6 +410,7 @@ export function AdminDramasPanel({
           type="button"
           onClick={() => {
             setErrorMsg(null);
+            setPanelErrorMsg(null);
             setEditing(emptyDramaForm(categories[0] || 'Drama'));
           }}
           className="min-h-[40px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-medium inline-flex items-center justify-center gap-2 shrink-0 transition-colors"
@@ -360,6 +441,7 @@ export function AdminDramasPanel({
               {filteredDramas.map((d) => {
                 const epCount = episodeCountByDrama.get(d.id) || 0;
                 const seriesStatus = d.status === 'Completed' ? 'Completed' : 'Ongoing';
+                const toggling = publishingId === d.id;
                 return (
                   <tr key={d.id} className="hover:bg-white/[0.02]">
                     <td className="py-3 px-4">
@@ -414,14 +496,17 @@ export function AdminDramasPanel({
                     <td className="py-3 px-4 whitespace-nowrap">
                       <button
                         type="button"
+                        disabled={Boolean(publishingId)}
                         onClick={() => void handleTogglePublish(d)}
-                        className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg border transition-colors ${
+                        className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg border transition-colors disabled:opacity-50 ${
                           d.isPublished
                             ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                             : 'border-zinc-700 bg-zinc-900 text-zinc-400'
                         }`}
                       >
-                        {d.isPublished ? (
+                        {toggling ? (
+                          <span>Saving...</span>
+                        ) : d.isPublished ? (
                           <>
                             <Eye className="w-3.5 h-3.5" />
                             <span>Published</span>
@@ -489,9 +574,10 @@ export function AdminDramasPanel({
               </h3>
               <button
                 type="button"
+                disabled={saving}
                 onClick={() => setEditing(null)}
                 aria-label="Close modal"
-                className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5"
+                className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 disabled:opacity-40"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -719,8 +805,9 @@ export function AdminDramasPanel({
             <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/10">
               <button
                 type="button"
+                disabled={saving}
                 onClick={() => setEditing(null)}
-                className="min-h-[40px] px-4 py-2 rounded-xl bg-zinc-900 border border-white/10 text-sm text-zinc-300"
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-zinc-900 border border-white/10 text-sm text-zinc-300 disabled:opacity-40"
               >
                 Cancel
               </button>
@@ -729,7 +816,7 @@ export function AdminDramasPanel({
                 disabled={saving}
                 className="min-h-[40px] px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-sm font-semibold"
               >
-                {saving ? 'Saving...' : 'Save Drama'}
+                {saving ? 'Saving to Firestore...' : 'Save Drama'}
               </button>
             </div>
           </form>

@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowDown,
   ArrowUp,
+  CheckCircle2,
   Edit2,
   Eye,
   EyeOff,
@@ -10,11 +12,13 @@ import {
   Plus,
   Trash2,
   Unlock,
+  X,
 } from 'lucide-react';
+import { formatReadableFirestoreError } from '../../lib/firebase';
 import {
   deleteEpisodeAdmin,
   reorderEpisodesAdmin,
-  saveEpisodeAdmin,
+  setEpisodePublishedAdmin,
 } from '../../lib/firestoreService';
 import { formatDuration, getBloggerSourceDisplay } from '../../lib/validation';
 import type { AdCampaign, Drama, Episode } from '../../types/drama';
@@ -42,6 +46,10 @@ export function AdminEpisodesPanel({
   const [modalState, setModalState] = useState<EpisodeFormState | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Episode | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [publishingId, setPublishingId] = useState<string | null>(null);
+  const [reordering, setReordering] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const visibleEpisodes = useMemo(() => {
     const filtered =
@@ -52,6 +60,8 @@ export function AdminEpisodesPanel({
   }, [episodes, selectedDramaId]);
 
   const openNew = () => {
+    setErrorMsg(null);
+    setToastMsg(null);
     const targetDramaId =
       selectedDramaId !== 'all' ? selectedDramaId : dramas[0]?.id || '';
     const dramaEps = episodes.filter((e) => e.dramaId === targetDramaId);
@@ -61,34 +71,60 @@ export function AdminEpisodesPanel({
   };
 
   const handleMove = async (index: number, direction: -1 | 1) => {
-    if (selectedDramaId === 'all') return;
+    if (selectedDramaId === 'all' || reordering) return;
     const target = index + direction;
     if (target < 0 || target >= visibleEpisodes.length) return;
     const copy = [...visibleEpisodes];
     const [moved] = copy.splice(index, 1);
     copy.splice(target, 0, moved);
-    await reorderEpisodesAdmin(copy, selectedDramaId);
-    await onReload();
+    setReordering(true);
+    setErrorMsg(null);
+    setToastMsg(null);
+    try {
+      await reorderEpisodesAdmin(copy, selectedDramaId);
+      await onReload();
+      setToastMsg('Episode order saved permanently to Firestore.');
+    } catch (err) {
+      setErrorMsg(formatReadableFirestoreError(err, 'Failed to reorder episodes.'));
+    } finally {
+      setReordering(false);
+    }
   };
 
   const handleTogglePublished = async (ep: Episode) => {
-    await saveEpisodeAdmin({
-      ...ep,
-      id: ep.id,
-      bloggerPostUrl: ep.bloggerPostUrl || '',
-      preserveLegacyEmbed: !ep.bloggerPostUrl,
-      isPublished: !ep.isPublished,
-    });
-    await onReload();
+    if (publishingId) return;
+    setPublishingId(ep.id);
+    setErrorMsg(null);
+    setToastMsg(null);
+    const nextPublished = !ep.isPublished;
+    try {
+      await setEpisodePublishedAdmin(ep.id, nextPublished);
+      await onReload();
+      setToastMsg(
+        nextPublished
+          ? `Episode ${ep.episodeNumber} ("${ep.title}") is now published in Firestore.`
+          : `Episode ${ep.episodeNumber} ("${ep.title}") moved to Draft in Firestore.`,
+      );
+    } catch (err) {
+      setErrorMsg(formatReadableFirestoreError(err, 'Failed to update publish status.'));
+    } finally {
+      setPublishingId(null);
+    }
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleting) return;
     setDeleting(true);
+    setErrorMsg(null);
+    setToastMsg(null);
+    const deletedTitle = deleteTarget.title;
     try {
       await deleteEpisodeAdmin(deleteTarget.id);
       setDeleteTarget(null);
       await onReload();
+      setToastMsg(`Episode "${deletedTitle}" was deleted from Firestore.`);
+    } catch (err) {
+      setErrorMsg(formatReadableFirestoreError(err, 'Failed to delete episode.'));
     } finally {
       setDeleting(false);
     }
@@ -96,6 +132,43 @@ export function AdminEpisodesPanel({
 
   return (
     <div className="space-y-5">
+      {toastMsg && (
+        <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3.5 text-xs text-emerald-200 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{toastMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setToastMsg(null)}
+            aria-label="Dismiss notification"
+            className="text-emerald-300 hover:text-white"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div
+          role="alert"
+          className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-3.5 text-xs text-rose-200 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setErrorMsg(null)}
+            aria-label="Dismiss error"
+            className="text-rose-300 hover:text-white"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <select
@@ -160,6 +233,7 @@ export function AdminEpisodesPanel({
             <tbody className="divide-y divide-white/10">
               {visibleEpisodes.map((ep, idx) => {
                 const sourceLabel = getBloggerSourceDisplay(ep);
+                const toggling = publishingId === ep.id;
                 return (
                   <tr key={ep.id} className="hover:bg-white/[0.02]">
                     <td className="py-3 px-4 font-mono-tabular text-zinc-300">
@@ -193,14 +267,17 @@ export function AdminEpisodesPanel({
                     <td className="py-3 px-4 whitespace-nowrap">
                       <button
                         type="button"
+                        disabled={Boolean(publishingId)}
                         onClick={() => void handleTogglePublished(ep)}
-                        className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg border ${
+                        className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg border disabled:opacity-50 ${
                           ep.isPublished
                             ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                             : 'border-zinc-700 bg-zinc-900 text-zinc-400'
                         }`}
                       >
-                        {ep.isPublished ? (
+                        {toggling ? (
+                          <span>Saving...</span>
+                        ) : ep.isPublished ? (
                           <>
                             <Eye className="w-3.5 h-3.5" />
                             <span>Published</span>
@@ -219,7 +296,7 @@ export function AdminEpisodesPanel({
                           <>
                             <button
                               type="button"
-                              disabled={idx === 0}
+                              disabled={reordering || idx === 0}
                               onClick={() => void handleMove(idx, -1)}
                               aria-label="Move episode up"
                               className="min-h-[34px] px-2 rounded-lg bg-zinc-900 border border-white/10 text-zinc-300 disabled:opacity-30"
@@ -228,7 +305,7 @@ export function AdminEpisodesPanel({
                             </button>
                             <button
                               type="button"
-                              disabled={idx === visibleEpisodes.length - 1}
+                              disabled={reordering || idx === visibleEpisodes.length - 1}
                               onClick={() => void handleMove(idx, 1)}
                               aria-label="Move episode down"
                               className="min-h-[34px] px-2 rounded-lg bg-zinc-900 border border-white/10 text-zinc-300 disabled:opacity-30"
@@ -269,7 +346,10 @@ export function AdminEpisodesPanel({
           dramas={dramas}
           campaigns={campaigns}
           onClose={() => setModalState(null)}
-          onSaved={onReload}
+          onSaved={async (msg) => {
+            await onReload();
+            if (msg) setToastMsg(msg);
+          }}
         />
       )}
 

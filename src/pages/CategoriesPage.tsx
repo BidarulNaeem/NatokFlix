@@ -10,15 +10,22 @@ export function CategoriesPage() {
   const { language, settings } = useApp();
   const [dramas, setDramas] = useState<Drama[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [activeCategory, setActiveCategory] = useState<string>('All');
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       setLoading(true);
+      setLoadError(null);
       try {
         const list = await fetchPublishedDramas(100);
         if (!cancelled) setDramas(list);
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : 'Unable to load categories.');
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -27,7 +34,7 @@ export function CategoriesPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadNonce]);
 
   const countsByCategory = useMemo(() => {
     const map: Record<string, number> = {};
@@ -89,6 +96,18 @@ export function CategoriesPage() {
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="aspect-[3/4] rounded-xl bg-zinc-900 animate-pulse" />
           ))}
+        </div>
+      ) : loadError ? (
+        <div className="rounded-2xl bg-[#141418] border border-rose-500/30 p-10 text-center space-y-3">
+          <Grid className="w-8 h-8 text-rose-400 mx-auto" />
+          <p className="text-sm text-zinc-300">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => setReloadNonce((n) => n + 1)}
+            className="min-h-[38px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors"
+          >
+            Try Again
+          </button>
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl bg-[#141418] border border-white/10 p-10 text-center space-y-2">

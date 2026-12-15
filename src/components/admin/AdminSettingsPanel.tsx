@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Plus, Trash2, Upload } from 'lucide-react';
+import { formatReadableFirestoreError } from '../../lib/firebase';
 import {
   saveWebsiteSettingsAdmin,
   uploadImageToStorage,
@@ -22,6 +23,10 @@ export function AdminSettingsPanel({
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setForm(initialSettings);
+  }, [initialSettings]);
 
   const handleAddCategory = () => {
     const trimmed = newCategory.trim().slice(0, SCHEMA_LIMITS.CATEGORY_MAX);
@@ -46,7 +51,7 @@ export function AdminSettingsPanel({
       const url = await uploadImageToStorage(file, 'logos');
       setForm((prev) => ({ ...prev, logoUrl: url }));
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Logo upload failed.');
+      setErrorMsg(formatReadableFirestoreError(err, 'Logo upload failed.'));
     } finally {
       setUploadingLogo(false);
     }
@@ -54,6 +59,7 @@ export function AdminSettingsPanel({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setSaving(true);
     setErrorMsg(null);
     setSavedToast(false);
@@ -62,7 +68,7 @@ export function AdminSettingsPanel({
       await onSaved();
       setSavedToast(true);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save website settings.');
+      setErrorMsg(formatReadableFirestoreError(err, 'Failed to save website settings.'));
     } finally {
       setSaving(false);
     }
@@ -79,7 +85,7 @@ export function AdminSettingsPanel({
       {savedToast && (
         <div className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3.5 flex items-center gap-2">
           <Check className="w-4 h-4" />
-          <span>Website settings updated successfully.</span>
+          <span>Website settings saved permanently and verified in Firestore.</span>
         </div>
       )}
 
@@ -262,7 +268,7 @@ export function AdminSettingsPanel({
           disabled={saving}
           className="min-h-[44px] px-6 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-sm font-semibold"
         >
-          {saving ? 'Saving Settings...' : 'Save Settings'}
+          {saving ? 'Saving to Firestore...' : 'Save Settings'}
         </button>
       </div>
     </form>

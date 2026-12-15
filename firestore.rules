@@ -31,8 +31,15 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'bidarul.official@gmail.com';
+    }
+
     function isAdmin() {
-      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      return isSignedIn() && (
+        isBootstrappedAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
     }
 
     function isValidTimestamp(ts) {
@@ -204,7 +211,8 @@ service cloud.firestore {
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
       allow list: if isAdmin();
-      allow create: if isValidId(adminId) && isAdmin() && isValidAdmin(incoming()) && isValidTimestamp(incoming().createdAt);
+      allow create: if isValidId(adminId) && isAdmin() && isValidAdmin(incoming()) &&
+        incoming().uid == adminId && isValidTimestamp(incoming().createdAt);
       allow update: if isValidId(adminId) && isAdmin() && isValidAdmin(incoming()) &&
         incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
       allow delete: if isValidId(adminId) && isAdmin();

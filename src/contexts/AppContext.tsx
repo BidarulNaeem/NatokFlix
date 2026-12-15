@@ -1,7 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  ADMIN_OWNER_EMAIL,
+  auth,
+  createGoogleAuthProvider,
+} from '../lib/firebase';
 import {
   DEFAULT_WEBSITE_SETTINGS,
   fetchWebsiteSettings,
+  isFirebaseUserAuthorizedAdmin,
+  verifyAndBootstrapFirebaseAdmin,
 } from '../lib/firestoreService';
 import type { Episode, Language, WebsiteSettings } from '../types/drama';
 
@@ -25,6 +33,13 @@ interface AppContextValue {
   isAdmin: boolean;
   adminRole: string | null;
   adminVerifying: boolean;
+  firebaseAuthReady: boolean;
+  firebaseAdminAuthorized: boolean;
+  firebaseAdminEmail: string | null;
+  firebaseConnecting: boolean;
+  firebaseAuthError: string | null;
+  connectFirebaseAdmin: () => Promise<boolean>;
+  disconnectFirebaseAdmin: () => Promise<void>;
   settings: WebsiteSettings;
   language: Language;
   setLanguage: (lang: Language) => void;
@@ -72,6 +87,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [adminSessionReady, setAdminSessionReady] = useState(false);
   const [adminUser, setAdminUser] = useState<AdminSessionUser | null>(null);
   const [adminVerifying, setAdminVerifying] = useState(false);
+
+  const [firebaseAuthReady, setFirebaseAuthReady] = useState(false);
+  const [firebaseAdminAuthorized, setFirebaseAdminAuthorized] = useState(false);
+  const [firebaseAdminEmail, setFirebaseAdminEmail] = useState<string | null>(null);
+  const [firebaseConnecting, setFirebaseConnecting] = useState(false);
+  const [firebaseAuthError, setFirebaseAuthError] = useState<string | null>(null);
+
   const [settings, setSettings] = useState<WebsiteSettings>(DEFAULT_WEBSITE_SETTINGS);
   const [language, setLanguageState] = useState<Language>(() => {
     const saved = localStorage.getItem('natokflix_lang');
@@ -137,6 +159,84 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     void refreshSettings();
     void refreshAdminSession();
   }, [refreshSettings, refreshAdminSession]);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      try {
+        if (!fbUser) {
+          setFirebaseAdminAuthorized(false);
+          setFirebaseAdminEmail(null);
+          return;
+        }
+        const ok = await isFirebaseUserAuthorizedAdmin(fbUser);
+        setFirebaseAdminAuthorized(ok);
+        setFirebaseAdminEmail(ok ? fbUser.email || ADMIN_OWNER_EMAIL : null);
+      } catch {
+        setFirebaseAdminAuthorized(false);
+        setFirebaseAdminEmail(null);
+      } finally {
+        setFirebaseAuthReady(true);
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  const connectFirebaseAdmin = useCallback(async (): Promise<boolean> => {
+    if (!adminUser) {
+      setFirebaseAuthError('Sign in with your administrator username and password first.');
+      return false;
+    }
+
+    setFirebaseConnecting(true);
+    setFirebaseAuthError(null);
+    try {
+      const cred = await signInWithPopup(auth, createGoogleAuthProvider());
+      const check = await verifyAndBootstrapFirebaseAdmin(cred.user);
+      if (!check.authorized) {
+        await signOut(auth).catch(() => {});
+        setFirebaseAdminAuthorized(false);
+        setFirebaseAdminEmail(null);
+        setFirebaseAuthError(
+          check.reason ||
+            `Unauthorized account. Use ${ADMIN_OWNER_EMAIL} to authorize Firestore persistence.`,
+        );
+        return false;
+      }
+
+      setFirebaseAdminAuthorized(true);
+      setFirebaseAdminEmail(cred.user.email || ADMIN_OWNER_EMAIL);
+      setFirebaseAuthReady(true);
+      return true;
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code || '')
+          : '';
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        setFirebaseAuthError(
+          `Domain "${host}" is not authorized in Firebase Authentication. Add "${host}" under Firebase Console -> Authentication -> Settings -> Authorized domains, then retry.`,
+        );
+      } else if (code === 'auth/popup-closed-by-user') {
+        setFirebaseAuthError('Google authorization popup was closed before completing.');
+      } else if (code === 'auth/popup-blocked') {
+        setFirebaseAuthError('Popup blocked by browser. Allow popups for this site and try again.');
+      } else {
+        setFirebaseAuthError(
+          error instanceof Error ? error.message : 'Unable to connect Firestore admin session.',
+        );
+      }
+      return false;
+    } finally {
+      setFirebaseConnecting(false);
+    }
+  }, [adminUser]);
+
+  const disconnectFirebaseAdmin = useCallback(async () => {
+    await signOut(auth).catch(() => {});
+    setFirebaseAdminAuthorized(false);
+    setFirebaseAdminEmail(null);
+  }, []);
 
   const setLanguage = useCallback((lang: Language) => {
     setLanguageState(lang);
@@ -243,6 +343,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         },
       });
     } finally {
+      await signOut(auth).catch(() => {});
+      setFirebaseAdminAuthorized(false);
+      setFirebaseAdminEmail(null);
       setAdminUser(null);
     }
   }, []);
@@ -259,6 +362,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         isAdmin,
         adminRole,
         adminVerifying,
+        firebaseAuthReady,
+        firebaseAdminAuthorized,
+        firebaseAdminEmail,
+        firebaseConnecting,
+        firebaseAuthError,
+        connectFirebaseAdmin,
+        disconnectFirebaseAdmin,
         settings,
         language,
         setLanguage,

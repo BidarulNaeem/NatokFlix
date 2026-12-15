@@ -1,11 +1,27 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Edit2, PauseCircle, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
-import { deleteCampaignAdmin, saveCampaignAdmin } from '../../lib/firestoreService';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Edit2,
+  PauseCircle,
+  Plus,
+  ShieldCheck,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { formatReadableFirestoreError } from '../../lib/firebase';
+import {
+  deleteCampaignAdmin,
+  generateStableDocId,
+  saveCampaignAdmin,
+  setCampaignActiveAdmin,
+} from '../../lib/firestoreService';
 import { isSafeExternalHttpUrl, SCHEMA_LIMITS } from '../../lib/validation';
 import type { AdCampaign, AdIntegrationDiagnostics } from '../../types/drama';
 
 interface CampaignFormState {
   id?: string;
+  draftId: string;
   name: string;
   provider: string;
   campaignIdentifier: string;
@@ -23,7 +39,10 @@ export function AdminAdsPanel({
 }) {
   const [editing, setEditing] = useState<CampaignFormState | null>(null);
   const [saving, setSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [panelErrorMsg, setPanelErrorMsg] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [diagnostics, setDiagnostics] = useState<AdIntegrationDiagnostics | null>(null);
 
   useEffect(() => {
@@ -44,18 +63,23 @@ export function AdminAdsPanel({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editing) return;
+    if (!editing || saving) return;
     setErrorMsg(null);
+    setPanelErrorMsg(null);
+    setToastMsg(null);
 
     if (!isSafeExternalHttpUrl(editing.destinationUrl)) {
       setErrorMsg('Destination URL must be a valid https:// or http:// URL.');
       return;
     }
 
+    const savedName = editing.name.trim();
+    const isUpdate = Boolean(editing.id);
+
     setSaving(true);
     try {
       await saveCampaignAdmin({
-        id: editing.id,
+        id: editing.draftId,
         name: editing.name,
         provider: editing.provider,
         campaignIdentifier: editing.campaignIdentifier,
@@ -63,26 +87,92 @@ export function AdminAdsPanel({
         rewardDurationSeconds: editing.rewardDurationSeconds,
         isActive: editing.isActive,
       });
-      setEditing(null);
       await onReload();
+      setEditing(null);
+      setToastMsg(
+        isUpdate
+          ? `Campaign "${savedName}" updated and verified in Firestore.`
+          : `Campaign "${savedName}" saved permanently to Firestore.`,
+      );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save ad campaign.');
+      setErrorMsg(formatReadableFirestoreError(err, 'Failed to save ad campaign.'));
     } finally {
       setSaving(false);
     }
   };
 
   const handleToggleActive = async (c: AdCampaign) => {
-    await saveCampaignAdmin({
-      ...c,
-      id: c.id,
-      isActive: !c.isActive,
-    });
-    await onReload();
+    if (togglingId) return;
+    setTogglingId(c.id);
+    setPanelErrorMsg(null);
+    setToastMsg(null);
+    const nextActive = !c.isActive;
+    try {
+      await setCampaignActiveAdmin(c.id, nextActive);
+      await onReload();
+      setToastMsg(
+        nextActive
+          ? `Campaign "${c.name}" activated in Firestore.`
+          : `Campaign "${c.name}" paused in Firestore.`,
+      );
+    } catch (err) {
+      setPanelErrorMsg(formatReadableFirestoreError(err, 'Failed to update campaign status.'));
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  const handleDelete = async (c: AdCampaign) => {
+    setPanelErrorMsg(null);
+    setToastMsg(null);
+    try {
+      await deleteCampaignAdmin(c.id);
+      await onReload();
+      setToastMsg(`Campaign "${c.name}" deleted from Firestore.`);
+    } catch (err) {
+      setPanelErrorMsg(formatReadableFirestoreError(err, 'Failed to delete campaign.'));
+    }
   };
 
   return (
     <div className="space-y-6">
+      {toastMsg && (
+        <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3.5 text-xs text-emerald-200 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{toastMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setToastMsg(null)}
+            aria-label="Dismiss notification"
+            className="text-emerald-300 hover:text-white"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {panelErrorMsg && (
+        <div
+          role="alert"
+          className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-3.5 text-xs text-rose-200 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{panelErrorMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPanelErrorMsg(null)}
+            aria-label="Dismiss error"
+            className="text-rose-300 hover:text-white"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold text-white">Rewarded Ad Campaigns</h3>
@@ -94,7 +184,9 @@ export function AdminAdsPanel({
           type="button"
           onClick={() => {
             setErrorMsg(null);
+            setPanelErrorMsg(null);
             setEditing({
+              draftId: generateStableDocId('camp'),
               name: '',
               provider: 's2s-partner',
               campaignIdentifier: '',
@@ -164,82 +256,87 @@ export function AdminAdsPanel({
               </tr>
             </thead>
             <tbody className="divide-y divide-white/10">
-              {campaigns.map((c) => (
-                <tr key={c.id} className="hover:bg-white/[0.02]">
-                  <td className="py-3 px-4">
-                    <p className="font-medium text-white">{c.name}</p>
-                    <p className="text-xs text-zinc-500 truncate max-w-[220px]">
-                      {c.destinationUrl}
-                    </p>
-                  </td>
-                  <td className="py-3 px-4 font-mono-tabular text-xs text-zinc-300">
-                    {c.provider}
-                  </td>
-                  <td className="py-3 px-4 font-mono-tabular text-xs text-zinc-300">
-                    {c.campaignIdentifier}
-                  </td>
-                  <td className="py-3 px-4 text-right font-mono-tabular text-zinc-300">
-                    {c.rewardDurationSeconds}s
-                  </td>
-                  <td className="py-3 px-4">
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleActive(c)}
-                      className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg border ${
-                        c.isActive
-                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                          : 'border-zinc-700 bg-zinc-900 text-zinc-400'
-                      }`}
-                    >
-                      {c.isActive ? (
-                        <>
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Active</span>
-                        </>
-                      ) : (
-                        <>
-                          <PauseCircle className="w-3.5 h-3.5" />
-                          <span>Disabled</span>
-                        </>
-                      )}
-                    </button>
-                  </td>
-                  <td className="py-3 px-4 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center gap-2">
+              {campaigns.map((c) => {
+                const toggling = togglingId === c.id;
+                return (
+                  <tr key={c.id} className="hover:bg-white/[0.02]">
+                    <td className="py-3 px-4">
+                      <p className="font-medium text-white">{c.name}</p>
+                      <p className="text-xs text-zinc-500 truncate max-w-[220px]">
+                        {c.destinationUrl}
+                      </p>
+                    </td>
+                    <td className="py-3 px-4 font-mono-tabular text-xs text-zinc-300">
+                      {c.provider}
+                    </td>
+                    <td className="py-3 px-4 font-mono-tabular text-xs text-zinc-300">
+                      {c.campaignIdentifier}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono-tabular text-zinc-300">
+                      {c.rewardDurationSeconds}s
+                    </td>
+                    <td className="py-3 px-4">
                       <button
                         type="button"
-                        onClick={() => {
-                          setErrorMsg(null);
-                          setEditing({
-                            id: c.id,
-                            name: c.name,
-                            provider: c.provider,
-                            campaignIdentifier: c.campaignIdentifier,
-                            destinationUrl: c.destinationUrl,
-                            rewardDurationSeconds: c.rewardDurationSeconds,
-                            isActive: c.isActive,
-                          });
-                        }}
-                        className="min-h-[34px] px-3 rounded-lg bg-zinc-900 border border-white/10 text-xs text-zinc-200 inline-flex items-center gap-1.5"
+                        disabled={Boolean(togglingId)}
+                        onClick={() => void handleToggleActive(c)}
+                        className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg border disabled:opacity-50 ${
+                          c.isActive
+                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                            : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                        }`}
                       >
-                        <Edit2 className="w-3.5 h-3.5" />
-                        <span>Edit</span>
+                        {toggling ? (
+                          <span>Saving...</span>
+                        ) : c.isActive ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Active</span>
+                          </>
+                        ) : (
+                          <>
+                            <PauseCircle className="w-3.5 h-3.5" />
+                            <span>Disabled</span>
+                          </>
+                        )}
                       </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await deleteCampaignAdmin(c.id);
-                          await onReload();
-                        }}
-                        aria-label={`Delete ${c.name}`}
-                        className="min-h-[34px] px-2.5 rounded-lg bg-zinc-900 border border-white/10 text-rose-400"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setErrorMsg(null);
+                            setPanelErrorMsg(null);
+                            setEditing({
+                              id: c.id,
+                              draftId: c.id,
+                              name: c.name,
+                              provider: c.provider,
+                              campaignIdentifier: c.campaignIdentifier,
+                              destinationUrl: c.destinationUrl,
+                              rewardDurationSeconds: c.rewardDurationSeconds,
+                              isActive: c.isActive,
+                            });
+                          }}
+                          className="min-h-[34px] px-3 rounded-lg bg-zinc-900 border border-white/10 text-xs text-zinc-200 inline-flex items-center gap-1.5"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(c)}
+                          aria-label={`Delete ${c.name}`}
+                          className="min-h-[34px] px-2.5 rounded-lg bg-zinc-900 border border-white/10 text-rose-400"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -261,8 +358,9 @@ export function AdminAdsPanel({
               </h3>
               <button
                 type="button"
+                disabled={saving}
                 onClick={() => setEditing(null)}
-                className="p-2 rounded-lg text-zinc-400 hover:text-white"
+                className="p-2 rounded-lg text-zinc-400 hover:text-white disabled:opacity-40"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -354,8 +452,9 @@ export function AdminAdsPanel({
             <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/10">
               <button
                 type="button"
+                disabled={saving}
                 onClick={() => setEditing(null)}
-                className="min-h-[40px] px-4 py-2 rounded-xl bg-zinc-900 border border-white/10 text-sm text-zinc-300"
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-zinc-900 border border-white/10 text-sm text-zinc-300 disabled:opacity-40"
               >
                 Cancel
               </button>
@@ -364,7 +463,7 @@ export function AdminAdsPanel({
                 disabled={saving}
                 className="min-h-[40px] px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-sm font-semibold"
               >
-                {saving ? 'Saving...' : 'Save Campaign'}
+                {saving ? 'Saving to Firestore...' : 'Save Campaign'}
               </button>
             </div>
           </form>

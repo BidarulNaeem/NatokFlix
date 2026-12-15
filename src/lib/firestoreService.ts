@@ -1,15 +1,38 @@
+import type { User } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
   where,
+  writeBatch,
   type Timestamp,
 } from 'firebase/firestore';
-import { db } from './firebase';
-import { isValidId, SCHEMA_LIMITS, slugify } from './validation';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import {
+  ADMIN_OWNER_EMAIL,
+  auth,
+  db,
+  handleFirestoreError,
+  isTransientFirestoreError,
+  OperationType,
+  storage,
+} from './firebase';
+import {
+  isSafeExternalHttpUrl,
+  isSafeHttpOrAssetUrl,
+  isValidId,
+  SCHEMA_LIMITS,
+  slugify,
+  validateBloggerPostUrl,
+} from './validation';
 import type {
   AdCampaign,
   Drama,
@@ -30,87 +53,14 @@ export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
   unlockPolicy: 'account_persistent',
 };
 
-interface ServerDramaDTO {
-  id: string;
-  title: string;
-  titleBn?: string;
-  slug: string;
-  description: string;
-  descriptionBn?: string;
-  category: string;
-  posterUrl: string;
-  coverUrl: string;
-  releaseYear: number;
-  releaseInfo?: string;
-  status?: 'Ongoing' | 'Completed';
-  totalEpisodes: number;
-  isTrending: boolean;
-  isFeatured: boolean;
-  isPublished: boolean;
-  createdBy: string;
-  createdAtMs: number;
-  updatedAtMs: number;
-}
-
-interface ServerEpisodeDTO {
-  id: string;
-  dramaId: string;
-  dramaTitle: string;
-  dramaPosterUrl?: string;
-  thumbnailUrl?: string;
-  episodeNumber: number;
-  title: string;
-  titleBn?: string;
-  description?: string;
-  bloggerPostUrl?: string;
-  embedUrl?: string;
-  embedProvider?: string;
-  youtubeUrl?: string;
-  durationSeconds: number;
-  isFree: boolean;
-  isPublished: boolean;
-  adCampaignId?: string;
-  createdAtMs: number;
-  updatedAtMs: number;
-}
-
-interface ServerAdCampaignDTO {
-  id: string;
-  name: string;
-  provider: string;
-  campaignIdentifier: string;
-  destinationUrl: string;
-  rewardDurationSeconds: number;
-  isActive: boolean;
-  createdAtMs: number;
-  updatedAtMs: number;
-}
-
-interface ServerWebsiteSettingsDTO extends Omit<WebsiteSettings, 'updatedAt'> {
-  updatedAtMs?: number;
-}
-
-interface PublicCatalogPayload {
-  dramas: ServerDramaDTO[];
-  episodes: ServerEpisodeDTO[];
-  campaigns: ServerAdCampaignDTO[];
-  settings: ServerWebsiteSettingsDTO | null;
-  deletedDramas: string[];
-  deletedEpisodes: string[];
-  deletedCampaigns: string[];
-  unpublishedDramaIds?: string[];
-  unpublishedEpisodeIds?: string[];
-  inactiveCampaignIds?: string[];
-}
-
-interface AdminCatalogPayload {
-  dramas: ServerDramaDTO[];
-  episodes: ServerEpisodeDTO[];
-  campaigns: ServerAdCampaignDTO[];
-  settings: ServerWebsiteSettingsDTO | null;
-  deletedDramas: string[];
-  deletedEpisodes: string[];
-  deletedCampaigns: string[];
+export interface CatalogIntegrityReport {
+  orphanEpisodes: Episode[];
+  duplicateEpisodeNumbers: {
+    dramaId: string;
+    dramaTitle: string;
+    episodeNumber: number;
+    count: number;
+  }[];
 }
 
 function toMillis(ts?: Timestamp | Date | null): number {
@@ -125,6 +75,9 @@ function toMillis(ts?: Timestamp | Date | null): number {
 function normalizeDrama(d: Drama): Drama {
   return {
     ...d,
+    titleBn: d.titleBn || '',
+    descriptionBn: d.descriptionBn || '',
+    releaseInfo: d.releaseInfo || '',
     status: d.status === 'Completed' ? 'Completed' : 'Ongoing',
   };
 }
@@ -132,187 +85,147 @@ function normalizeDrama(d: Drama): Drama {
 function normalizeEpisode(e: Episode): Episode {
   return {
     ...e,
-    thumbnailUrl: e.thumbnailUrl || '',
-    bloggerPostUrl: e.bloggerPostUrl || '',
-    embedUrl: e.embedUrl || '',
-    embedProvider: e.embedProvider || '',
-    youtubeUrl: e.youtubeUrl || '',
-  };
-}
-
-function mapServerDrama(d: ServerDramaDTO): Drama {
-  return {
-    id: d.id,
-    title: d.title,
-    titleBn: d.titleBn || '',
-    slug: d.slug,
-    description: d.description,
-    descriptionBn: d.descriptionBn || '',
-    category: d.category,
-    posterUrl: d.posterUrl,
-    coverUrl: d.coverUrl,
-    releaseYear: d.releaseYear,
-    releaseInfo: d.releaseInfo || '',
-    status: d.status === 'Completed' ? 'Completed' : 'Ongoing',
-    totalEpisodes: d.totalEpisodes,
-    isTrending: d.isTrending,
-    isFeatured: d.isFeatured,
-    isPublished: d.isPublished,
-    createdBy: d.createdBy,
-    createdAt: d.createdAtMs ? new Date(d.createdAtMs) : null,
-    updatedAt: d.updatedAtMs ? new Date(d.updatedAtMs) : null,
-  };
-}
-
-function mapServerEpisode(e: ServerEpisodeDTO): Episode {
-  return {
-    id: e.id,
-    dramaId: e.dramaId,
-    dramaTitle: e.dramaTitle,
     dramaPosterUrl: e.dramaPosterUrl || '',
     thumbnailUrl: e.thumbnailUrl || '',
-    episodeNumber: e.episodeNumber,
-    title: e.title,
     titleBn: e.titleBn || '',
     description: e.description || '',
     bloggerPostUrl: e.bloggerPostUrl || '',
     embedUrl: e.embedUrl || '',
     embedProvider: e.embedProvider || '',
     youtubeUrl: e.youtubeUrl || '',
-    durationSeconds: e.durationSeconds,
-    isFree: e.isFree,
-    isPublished: e.isPublished,
     adCampaignId: e.adCampaignId || '',
-    createdAt: e.createdAtMs ? new Date(e.createdAtMs) : null,
-    updatedAt: e.updatedAtMs ? new Date(e.updatedAtMs) : null,
   };
 }
 
-function mapServerCampaign(c: ServerAdCampaignDTO): AdCampaign {
-  return {
-    id: c.id,
-    name: c.name,
-    provider: c.provider,
-    campaignIdentifier: c.campaignIdentifier,
-    destinationUrl: c.destinationUrl,
-    rewardDurationSeconds: c.rewardDurationSeconds,
-    isActive: c.isActive,
-    createdAt: c.createdAtMs ? new Date(c.createdAtMs) : null,
-    updatedAt: c.updatedAtMs ? new Date(c.updatedAtMs) : null,
-  };
+export function generateStableDocId(prefix: 'drama' | 'ep' | 'camp'): string {
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 10)
+      : Math.random().toString(36).slice(2, 12);
+  return `${prefix}_${Date.now().toString(36)}_${rand}`;
 }
 
-async function fetchPublicCatalogOverlay(): Promise<PublicCatalogPayload> {
+async function withFirestoreRetry<T>(
+  operation: () => Promise<T>,
+  maxAttempts = 3,
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error;
+      if (!isTransientFirestoreError(error) || attempt === maxAttempts) {
+        throw error;
+      }
+      const delayMs = 300 * Math.pow(3, attempt - 1);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+  throw lastError;
+}
+
+async function requireAuthenticatedFirebaseAdmin(): Promise<User> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error(
+      'Cloud database session is not connected. Click "Connect Cloud Database" at the top of Admin Dashboard before saving.',
+    );
+  }
+  if (!user.emailVerified) {
+    throw new Error('Your Firebase account email must be verified to write to Firestore.');
+  }
+  const email = (user.email || '').toLowerCase();
+  if (email === ADMIN_OWNER_EMAIL.toLowerCase()) {
+    return user;
+  }
   try {
-    const res = await fetch('/api/catalog', { credentials: 'include' });
-    if (!res.ok) {
+    const adminDoc = await getDoc(doc(db, 'admins', user.uid));
+    if (adminDoc.exists()) {
+      return user;
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `admins/${user.uid}`);
+  }
+  throw new Error(
+    `Firebase account (${user.email || user.uid}) is not authorized for Firestore writes.`,
+  );
+}
+
+export async function verifyAndBootstrapFirebaseAdmin(user: User): Promise<{
+  authorized: boolean;
+  reason?: string;
+}> {
+  if (!user.emailVerified) {
+    return {
+      authorized: false,
+      reason: 'Google account email must be verified.',
+    };
+  }
+
+  const email = (user.email || '').trim().toLowerCase();
+  const isOwnerEmail = email === ADMIN_OWNER_EMAIL.toLowerCase();
+
+  try {
+    const adminRef = doc(db, 'admins', user.uid);
+    const snap = await getDocFromServer(adminRef);
+    if (snap.exists()) {
+      return { authorized: true };
+    }
+
+    if (!isOwnerEmail) {
       return {
-        dramas: [],
-        episodes: [],
-        campaigns: [],
-        settings: null,
-        deletedDramas: [],
-        deletedEpisodes: [],
-        deletedCampaigns: [],
+        authorized: false,
+        reason: `Account "${user.email || 'unknown'}" is not authorized. Sign in with ${ADMIN_OWNER_EMAIL} to manage Firestore.`,
       };
     }
-    return (await res.json()) as PublicCatalogPayload;
-  } catch {
+
+    await setDoc(adminRef, {
+      uid: user.uid,
+      email: user.email || ADMIN_OWNER_EMAIL,
+      displayName: (user.displayName || 'NatokFlix Admin').slice(0, 120),
+      role: 'super_admin',
+      createdAt: serverTimestamp(),
+    });
+
+    const verified = await getDocFromServer(adminRef);
+    if (!verified.exists()) {
+      return {
+        authorized: false,
+        reason: 'Could not verify admin authorization record in Firestore.',
+      };
+    }
+
+    return { authorized: true };
+  } catch (error) {
+    if (isOwnerEmail) {
+      handleFirestoreError(error, OperationType.WRITE, `admins/${user.uid}`);
+    }
     return {
-      dramas: [],
-      episodes: [],
-      campaigns: [],
-      settings: null,
-      deletedDramas: [],
-      deletedEpisodes: [],
-      deletedCampaigns: [],
+      authorized: false,
+      reason: `Account "${user.email || 'unknown'}" does not have Firestore admin permission. Sign in with ${ADMIN_OWNER_EMAIL}.`,
     };
   }
 }
 
-async function fetchAdminCatalogOverlay(): Promise<AdminCatalogPayload> {
-  const res = await fetch('/api/admin/catalog', {
-    method: 'GET',
-    credentials: 'include',
-  });
-  if (!res.ok) {
-    const errBody = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(errBody.error || 'Administrator session required.');
+export async function isFirebaseUserAuthorizedAdmin(user: User | null): Promise<boolean> {
+  if (!user || !user.emailVerified) return false;
+  if ((user.email || '').trim().toLowerCase() === ADMIN_OWNER_EMAIL.toLowerCase()) {
+    return true;
   }
-  return (await res.json()) as AdminCatalogPayload;
-}
-
-async function fetchPublishedFirestoreDramasSafe(maxResults = 60): Promise<Drama[]> {
   try {
-    const q = query(
-      collection(db, 'dramas'),
-      where('isPublished', '==', true),
-      limit(maxResults),
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) =>
-      normalizeDrama({ id: d.id, ...(d.data() as Omit<Drama, 'id'>) }),
-    );
+    const snap = await getDoc(doc(db, 'admins', user.uid));
+    return snap.exists();
   } catch {
-    return [];
+    return false;
   }
 }
 
-async function fetchPublishedFirestoreEpisodesSafe(
-  dramaId?: string,
-  maxResults = 200,
-): Promise<Episode[]> {
-  try {
-    const q = dramaId
-      ? query(
-          collection(db, 'episodes'),
-          where('isPublished', '==', true),
-          where('dramaId', '==', dramaId),
-          limit(maxResults),
-        )
-      : query(collection(db, 'episodes'), where('isPublished', '==', true), limit(maxResults));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) =>
-      normalizeEpisode({ id: d.id, ...(d.data() as Omit<Episode, 'id'>) }),
-    );
-  } catch {
-    return [];
-  }
-}
-
-async function fetchActiveFirestoreCampaignsSafe(): Promise<AdCampaign[]> {
-  try {
-    const q = query(collection(db, 'adCampaigns'), where('isActive', '==', true), limit(50));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AdCampaign, 'id'>) }));
-  } catch {
-    return [];
-  }
-}
+// --- Public Read Queries (Firestore Source of Truth) ---
 
 export async function fetchWebsiteSettings(): Promise<WebsiteSettings> {
-  const overlay = await fetchPublicCatalogOverlay();
-  if (overlay.settings) {
-    const s = overlay.settings;
-    return {
-      siteName: s.siteName || DEFAULT_WEBSITE_SETTINGS.siteName,
-      siteNameBn: s.siteNameBn || DEFAULT_WEBSITE_SETTINGS.siteNameBn,
-      logoUrl: s.logoUrl || '',
-      featuredDramaId: s.featuredDramaId || '',
-      categories:
-        Array.isArray(s.categories) && s.categories.length > 0
-          ? s.categories
-          : DEFAULT_WEBSITE_SETTINGS.categories,
-      seoTitle: s.seoTitle || DEFAULT_WEBSITE_SETTINGS.seoTitle,
-      seoDescription: s.seoDescription || DEFAULT_WEBSITE_SETTINGS.seoDescription,
-      defaultLanguage: s.defaultLanguage === 'bn' ? 'bn' : 'en',
-      unlockPolicy: s.unlockPolicy === 'session_only' ? 'session_only' : 'account_persistent',
-      updatedAt: s.updatedAtMs ? new Date(s.updatedAtMs) : null,
-    };
-  }
-
   try {
-    const snap = await getDoc(doc(db, 'websiteSettings', 'global'));
+    const snap = await withFirestoreRetry(() => getDoc(doc(db, 'websiteSettings', 'global')));
     if (!snap.exists()) {
       return DEFAULT_WEBSITE_SETTINGS;
     }
@@ -339,49 +252,25 @@ export async function fetchWebsiteSettings(): Promise<WebsiteSettings> {
 }
 
 export async function fetchPublishedDramas(maxResults = 60): Promise<Drama[]> {
-  const [fsList, overlay] = await Promise.all([
-    fetchPublishedFirestoreDramasSafe(maxResults),
-    fetchPublicCatalogOverlay(),
-  ]);
-
-  const hiddenIds = new Set([
-    ...overlay.deletedDramas,
-    ...(overlay.unpublishedDramaIds || []),
-  ]);
-  const map = new Map<string, Drama>();
-
-  for (const d of fsList) {
-    if (!hiddenIds.has(d.id)) {
-      map.set(d.id, d);
-    }
+  try {
+    const q = query(
+      collection(db, 'dramas'),
+      where('isPublished', '==', true),
+      limit(maxResults),
+    );
+    const snap = await withFirestoreRetry(() => getDocs(q));
+    return snap.docs
+      .map((d) => normalizeDrama({ id: d.id, ...(d.data() as Omit<Drama, 'id'>) }))
+      .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'dramas');
   }
-  for (const d of overlay.dramas) {
-    if (d.isPublished && !hiddenIds.has(d.id)) {
-      map.set(d.id, mapServerDrama(d));
-    }
-  }
-
-  return Array.from(map.values())
-    .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt))
-    .slice(0, maxResults);
 }
 
 export async function fetchPublishedDramaById(dramaId: string): Promise<Drama | null> {
   if (!isValidId(dramaId)) return null;
-  const overlay = await fetchPublicCatalogOverlay();
-  const hiddenIds = new Set([
-    ...overlay.deletedDramas,
-    ...(overlay.unpublishedDramaIds || []),
-  ]);
-  if (hiddenIds.has(dramaId)) return null;
-
-  const fromOverlay = overlay.dramas.find((d) => d.id === dramaId && d.isPublished);
-  if (fromOverlay) {
-    return mapServerDrama(fromOverlay);
-  }
-
   try {
-    const snap = await getDoc(doc(db, 'dramas', dramaId));
+    const snap = await withFirestoreRetry(() => getDoc(doc(db, 'dramas', dramaId)));
     if (!snap.exists()) return null;
     const data = snap.data() as Omit<Drama, 'id'>;
     if (!data.isPublished) return null;
@@ -393,176 +282,100 @@ export async function fetchPublishedDramaById(dramaId: string): Promise<Drama | 
 
 export async function fetchPublishedEpisodesForDrama(dramaId: string): Promise<Episode[]> {
   if (!isValidId(dramaId)) return [];
-  const [fsList, overlay] = await Promise.all([
-    fetchPublishedFirestoreEpisodesSafe(dramaId, 200),
-    fetchPublicCatalogOverlay(),
-  ]);
-
-  const hiddenIds = new Set([
-    ...overlay.deletedEpisodes,
-    ...(overlay.unpublishedEpisodeIds || []),
-  ]);
-  const map = new Map<string, Episode>();
-
-  for (const ep of fsList) {
-    if (!hiddenIds.has(ep.id)) {
-      map.set(ep.id, ep);
-    }
+  try {
+    const q = query(
+      collection(db, 'episodes'),
+      where('isPublished', '==', true),
+      where('dramaId', '==', dramaId),
+      limit(200),
+    );
+    const snap = await withFirestoreRetry(() => getDocs(q));
+    return snap.docs
+      .map((d) => normalizeEpisode({ id: d.id, ...(d.data() as Omit<Episode, 'id'>) }))
+      .sort((a, b) => a.episodeNumber - b.episodeNumber);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'episodes');
   }
-  for (const ep of overlay.episodes) {
-    if (ep.dramaId === dramaId && ep.isPublished && !hiddenIds.has(ep.id)) {
-      map.set(ep.id, mapServerEpisode(ep));
-    }
-  }
-
-  return Array.from(map.values()).sort((a, b) => a.episodeNumber - b.episodeNumber);
 }
 
 export async function fetchLatestPublishedEpisodes(maxResults = 16): Promise<Episode[]> {
-  const [fsList, overlay] = await Promise.all([
-    fetchPublishedFirestoreEpisodesSafe(undefined, 60),
-    fetchPublicCatalogOverlay(),
-  ]);
+  try {
+    const epQuery = query(
+      collection(db, 'episodes'),
+      where('isPublished', '==', true),
+      limit(Math.max(maxResults * 3, 60)),
+    );
+    const dramaQuery = query(
+      collection(db, 'dramas'),
+      where('isPublished', '==', true),
+      limit(150),
+    );
+    const [epSnap, dramaSnap] = await withFirestoreRetry(() =>
+      Promise.all([getDocs(epQuery), getDocs(dramaQuery)]),
+    );
+    const publishedDramaIds = new Set(dramaSnap.docs.map((d) => d.id));
 
-  const hiddenEpIds = new Set([
-    ...overlay.deletedEpisodes,
-    ...(overlay.unpublishedEpisodeIds || []),
-  ]);
-  const hiddenDramaIds = new Set([
-    ...overlay.deletedDramas,
-    ...(overlay.unpublishedDramaIds || []),
-  ]);
-
-  const map = new Map<string, Episode>();
-  for (const ep of fsList) {
-    if (!hiddenEpIds.has(ep.id) && !hiddenDramaIds.has(ep.dramaId)) {
-      map.set(ep.id, ep);
-    }
+    return epSnap.docs
+      .map((d) => normalizeEpisode({ id: d.id, ...(d.data() as Omit<Episode, 'id'>) }))
+      .filter((ep) => publishedDramaIds.has(ep.dramaId))
+      .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt))
+      .slice(0, maxResults);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'episodes');
   }
-  for (const ep of overlay.episodes) {
-    if (ep.isPublished && !hiddenEpIds.has(ep.id) && !hiddenDramaIds.has(ep.dramaId)) {
-      map.set(ep.id, mapServerEpisode(ep));
-    }
-  }
-
-  return Array.from(map.values())
-    .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt))
-    .slice(0, maxResults);
 }
 
 export async function fetchActiveAdCampaigns(): Promise<AdCampaign[]> {
-  const [fsList, overlay] = await Promise.all([
-    fetchActiveFirestoreCampaignsSafe(),
-    fetchPublicCatalogOverlay(),
-  ]);
-
-  const hiddenIds = new Set([
-    ...overlay.deletedCampaigns,
-    ...(overlay.inactiveCampaignIds || []),
-  ]);
-  const map = new Map<string, AdCampaign>();
-
-  for (const c of fsList) {
-    if (!hiddenIds.has(c.id)) {
-      map.set(c.id, c);
-    }
+  try {
+    const q = query(collection(db, 'adCampaigns'), where('isActive', '==', true), limit(50));
+    const snap = await withFirestoreRetry(() => getDocs(q));
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AdCampaign, 'id'>) }));
+  } catch {
+    return [];
   }
-  for (const c of overlay.campaigns) {
-    if (c.isActive && !hiddenIds.has(c.id)) {
-      map.set(c.id, mapServerCampaign(c));
-    }
-  }
-
-  return Array.from(map.values());
 }
 
-// --- Protected Admin Operations (HTTP-only Cookie Authenticated Backend APIs) ---
-
-async function adminApiRequest<T>(url: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(url, {
-    ...options,
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Requested-With': 'XMLHttpRequest',
-      ...(options.headers || {}),
-    },
-  });
-
-  const payload = (await res.json().catch(() => ({}))) as { error?: string } & T;
-  if (!res.ok) {
-    throw new Error(payload.error || `Request failed (${res.status}).`);
-  }
-  return payload as T;
-}
+// --- Protected Admin Queries (Returns ALL Published & Draft Records from Firestore) ---
 
 export async function fetchAllDramasAdmin(): Promise<Drama[]> {
-  const [fsList, overlay] = await Promise.all([
-    fetchPublishedFirestoreDramasSafe(150),
-    fetchAdminCatalogOverlay(),
-  ]);
-
-  const deleted = new Set(overlay.deletedDramas);
-  const map = new Map<string, Drama>();
-
-  for (const d of fsList) {
-    if (!deleted.has(d.id)) {
-      map.set(d.id, d);
-    }
+  await requireAuthenticatedFirebaseAdmin();
+  try {
+    const q = query(collection(db, 'dramas'), limit(200));
+    const snap = await withFirestoreRetry(() => getDocs(q));
+    return snap.docs
+      .map((d) => normalizeDrama({ id: d.id, ...(d.data() as Omit<Drama, 'id'>) }))
+      .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'dramas');
   }
-  for (const d of overlay.dramas) {
-    if (!deleted.has(d.id)) {
-      map.set(d.id, mapServerDrama(d));
-    }
-  }
-
-  return Array.from(map.values()).sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
 }
 
 export async function fetchAllEpisodesAdmin(dramaId?: string): Promise<Episode[]> {
-  const [fsList, overlay] = await Promise.all([
-    fetchPublishedFirestoreEpisodesSafe(dramaId, 200),
-    fetchAdminCatalogOverlay(),
-  ]);
-
-  const deleted = new Set(overlay.deletedEpisodes);
-  const map = new Map<string, Episode>();
-
-  for (const ep of fsList) {
-    if (!deleted.has(ep.id)) {
-      map.set(ep.id, ep);
-    }
+  await requireAuthenticatedFirebaseAdmin();
+  try {
+    const q = dramaId
+      ? query(collection(db, 'episodes'), where('dramaId', '==', dramaId), limit(500))
+      : query(collection(db, 'episodes'), limit(500));
+    const snap = await withFirestoreRetry(() => getDocs(q));
+    return snap.docs
+      .map((d) => normalizeEpisode({ id: d.id, ...(d.data() as Omit<Episode, 'id'>) }))
+      .sort((a, b) => a.episodeNumber - b.episodeNumber);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'episodes');
   }
-  for (const ep of overlay.episodes) {
-    if (!deleted.has(ep.id) && (!dramaId || ep.dramaId === dramaId)) {
-      map.set(ep.id, mapServerEpisode(ep));
-    }
-  }
-
-  return Array.from(map.values()).sort((a, b) => a.episodeNumber - b.episodeNumber);
 }
 
 export async function fetchAllCampaignsAdmin(): Promise<AdCampaign[]> {
-  const [fsList, overlay] = await Promise.all([
-    fetchActiveFirestoreCampaignsSafe(),
-    fetchAdminCatalogOverlay(),
-  ]);
-
-  const deleted = new Set(overlay.deletedCampaigns);
-  const map = new Map<string, AdCampaign>();
-
-  for (const c of fsList) {
-    if (!deleted.has(c.id)) {
-      map.set(c.id, c);
-    }
+  await requireAuthenticatedFirebaseAdmin();
+  try {
+    const q = query(collection(db, 'adCampaigns'), limit(100));
+    const snap = await withFirestoreRetry(() => getDocs(q));
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<AdCampaign, 'id'>) }))
+      .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'adCampaigns');
   }
-  for (const c of overlay.campaigns) {
-    if (!deleted.has(c.id)) {
-      map.set(c.id, mapServerCampaign(c));
-    }
-  }
-
-  return Array.from(map.values()).sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
 }
 
 export async function fetchAdminDashboardCounts(): Promise<{
@@ -584,11 +397,24 @@ export async function fetchAdminDashboardCounts(): Promise<{
   };
 }
 
-export async function fetchAllowedEmbedDomainsAdmin(): Promise<string[]> {
-  const res = await adminApiRequest<{ allowedDomains: string[] }>('/api/admin/embed-config', {
-    method: 'GET',
+// --- Blogger Resolver & Config (Backend URL Helpers) ---
+
+async function adminApiRequest<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(url, {
+    ...options,
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+      ...(options.headers || {}),
+    },
   });
-  return Array.isArray(res.allowedDomains) ? res.allowedDomains : [];
+
+  const payload = (await res.json().catch(() => ({}))) as { error?: string } & T;
+  if (!res.ok) {
+    throw new Error(payload.error || `Request failed (${res.status}).`);
+  }
+  return payload as T;
 }
 
 export async function fetchBloggerAllowedDomainsAdmin(): Promise<string[]> {
@@ -641,151 +467,524 @@ export async function resolveBloggerPlayerPublic(
   };
 }
 
+// --- Verified Admin Write Operations (Firestore Permanent Persistence) ---
+
 export async function saveDramaAdmin(
   input: Omit<Drama, 'id' | 'createdAt' | 'updatedAt' | 'createdBy'> & { id?: string },
   _adminUsername?: string,
 ): Promise<string> {
-  const saved = await adminApiRequest<ServerDramaDTO>('/api/admin/dramas', {
-    method: 'POST',
-    body: JSON.stringify({
-      id: input.id && isValidId(input.id) ? input.id : undefined,
-      title: input.title.trim().slice(0, SCHEMA_LIMITS.TITLE_MAX),
-      titleBn: (input.titleBn || '').trim().slice(0, SCHEMA_LIMITS.TITLE_MAX),
-      slug: slugify(input.slug || input.title),
-      description: input.description.trim().slice(0, SCHEMA_LIMITS.DESCRIPTION_MAX),
-      descriptionBn: (input.descriptionBn || '').trim().slice(0, SCHEMA_LIMITS.DESCRIPTION_MAX),
-      category: input.category.trim().slice(0, SCHEMA_LIMITS.CATEGORY_MAX),
-      posterUrl: input.posterUrl.trim().slice(0, SCHEMA_LIMITS.URL_MAX),
-      coverUrl: input.coverUrl.trim().slice(0, SCHEMA_LIMITS.URL_MAX),
-      releaseYear: Math.min(2100, Math.max(1980, Math.floor(Number(input.releaseYear) || 2026))),
-      releaseInfo: (input.releaseInfo || '').trim().slice(0, 120),
-      status: input.status === 'Completed' ? 'Completed' : 'Ongoing',
-      totalEpisodes: Math.min(1000, Math.max(0, Math.floor(Number(input.totalEpisodes) || 0))),
-      isTrending: Boolean(input.isTrending),
-      isFeatured: Boolean(input.isFeatured),
-      isPublished: Boolean(input.isPublished),
-    }),
-  });
-  return saved.id;
+  const adminUser = await requireAuthenticatedFirebaseAdmin();
+
+  const cleanTitle = input.title.trim().slice(0, SCHEMA_LIMITS.TITLE_MAX);
+  const cleanTitleBn = (input.titleBn || '').trim().slice(0, SCHEMA_LIMITS.TITLE_MAX);
+  const cleanDescription = input.description.trim().slice(0, SCHEMA_LIMITS.DESCRIPTION_MAX);
+  const cleanDescriptionBn = (input.descriptionBn || '').trim().slice(0, SCHEMA_LIMITS.DESCRIPTION_MAX);
+  const cleanCategory = input.category.trim().slice(0, SCHEMA_LIMITS.CATEGORY_MAX);
+  const cleanPosterUrl = input.posterUrl.trim().slice(0, SCHEMA_LIMITS.URL_MAX);
+  const cleanCoverUrl = input.coverUrl.trim().slice(0, SCHEMA_LIMITS.URL_MAX);
+  const cleanSlug = slugify(input.slug || cleanTitle);
+  const cleanReleaseYear = Math.min(
+    2100,
+    Math.max(1980, Math.floor(Number(input.releaseYear) || 2026)),
+  );
+  const cleanReleaseInfo = (input.releaseInfo || '').trim().slice(0, 120);
+  const cleanStatus: 'Ongoing' | 'Completed' =
+    input.status === 'Completed' ? 'Completed' : 'Ongoing';
+  const cleanTotalEpisodes = Math.min(
+    1000,
+    Math.max(0, Math.floor(Number(input.totalEpisodes) || 0)),
+  );
+  const cleanIsTrending = Boolean(input.isTrending);
+  const cleanIsFeatured = Boolean(input.isFeatured);
+  const cleanIsPublished = Boolean(input.isPublished);
+
+  if (!cleanTitle || !cleanDescription || !cleanCategory) {
+    throw new Error('Drama title, description, and category are required.');
+  }
+  if (!isSafeHttpOrAssetUrl(cleanPosterUrl) || !isSafeHttpOrAssetUrl(cleanCoverUrl)) {
+    throw new Error('Poster and Cover URLs must be valid image URLs.');
+  }
+
+  const dramaId = input.id && isValidId(input.id) ? input.id : generateStableDocId('drama');
+  const dramaRef = doc(db, 'dramas', dramaId);
+
+  try {
+    const existingSnap = await withFirestoreRetry(() => getDoc(dramaRef));
+    if (existingSnap.exists()) {
+      const prev = existingSnap.data() as Partial<Drama>;
+      await withFirestoreRetry(() =>
+        updateDoc(dramaRef, {
+          title: cleanTitle,
+          titleBn: cleanTitleBn,
+          slug: cleanSlug,
+          description: cleanDescription,
+          descriptionBn: cleanDescriptionBn,
+          category: cleanCategory,
+          posterUrl: cleanPosterUrl,
+          coverUrl: cleanCoverUrl,
+          releaseYear: cleanReleaseYear,
+          releaseInfo: cleanReleaseInfo,
+          status: cleanStatus,
+          totalEpisodes: cleanTotalEpisodes,
+          isTrending: cleanIsTrending,
+          isFeatured: cleanIsFeatured,
+          isPublished: cleanIsPublished,
+          updatedAt: serverTimestamp(),
+        }),
+      );
+
+      // Keep linked episode dramaTitle / dramaPosterUrl synchronized if modified
+      if (prev.title !== cleanTitle || prev.posterUrl !== cleanPosterUrl) {
+        const epSnap = await withFirestoreRetry(() =>
+          getDocs(query(collection(db, 'episodes'), where('dramaId', '==', dramaId), limit(500))),
+        );
+        if (!epSnap.empty) {
+          for (let i = 0; i < epSnap.docs.length; i += 400) {
+            const batch = writeBatch(db);
+            for (const epDoc of epSnap.docs.slice(i, i + 400)) {
+              batch.update(epDoc.ref, {
+                dramaTitle: cleanTitle,
+                dramaPosterUrl: cleanPosterUrl,
+                updatedAt: serverTimestamp(),
+              });
+            }
+            await withFirestoreRetry(() => batch.commit());
+          }
+        }
+      }
+    } else {
+      await withFirestoreRetry(() =>
+        setDoc(dramaRef, {
+          title: cleanTitle,
+          titleBn: cleanTitleBn,
+          slug: cleanSlug,
+          description: cleanDescription,
+          descriptionBn: cleanDescriptionBn,
+          category: cleanCategory,
+          posterUrl: cleanPosterUrl,
+          coverUrl: cleanCoverUrl,
+          releaseYear: cleanReleaseYear,
+          releaseInfo: cleanReleaseInfo,
+          status: cleanStatus,
+          totalEpisodes: cleanTotalEpisodes,
+          isTrending: cleanIsTrending,
+          isFeatured: cleanIsFeatured,
+          isPublished: cleanIsPublished,
+          createdBy: adminUser.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }),
+      );
+    }
+
+    // Readback verification from Firestore server
+    const verifiedSnap = await withFirestoreRetry(() => getDocFromServer(dramaRef));
+    if (!verifiedSnap.exists()) {
+      throw new Error('Save verification failed: drama was not found in Firestore after write.');
+    }
+    const verifiedData = verifiedSnap.data() as Partial<Drama>;
+    if (verifiedData.title !== cleanTitle || verifiedData.isPublished !== cleanIsPublished) {
+      throw new Error('Save verification mismatch in Firestore. Please retry.');
+    }
+
+    return dramaId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `dramas/${dramaId}`);
+  }
+}
+
+export async function setDramaPublishedAdmin(
+  dramaId: string,
+  isPublished: boolean,
+): Promise<void> {
+  if (!isValidId(dramaId)) {
+    throw new Error('Invalid drama ID.');
+  }
+  await requireAuthenticatedFirebaseAdmin();
+  const dramaRef = doc(db, 'dramas', dramaId);
+
+  try {
+    await withFirestoreRetry(() =>
+      updateDoc(dramaRef, {
+        isPublished: Boolean(isPublished),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    const verifiedSnap = await withFirestoreRetry(() => getDocFromServer(dramaRef));
+    if (!verifiedSnap.exists() || verifiedSnap.data()?.isPublished !== Boolean(isPublished)) {
+      throw new Error('Publish status could not be confirmed in Firestore.');
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `dramas/${dramaId}`);
+  }
 }
 
 export async function deleteDramaAdmin(dramaId: string): Promise<void> {
   if (!isValidId(dramaId)) {
     throw new Error('Invalid drama ID.');
   }
-  await adminApiRequest<{ ok: boolean }>(`/api/admin/dramas/${encodeURIComponent(dramaId)}`, {
-    method: 'DELETE',
-  });
+  await requireAuthenticatedFirebaseAdmin();
+  const dramaRef = doc(db, 'dramas', dramaId);
+
+  try {
+    const epSnap = await withFirestoreRetry(() =>
+      getDocs(query(collection(db, 'episodes'), where('dramaId', '==', dramaId), limit(500))),
+    );
+    const epDocs = epSnap.docs;
+
+    for (let i = 0; i < epDocs.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const epDoc of epDocs.slice(i, i + 400)) {
+        batch.delete(epDoc.ref);
+      }
+      if (i + 400 >= epDocs.length) {
+        batch.delete(dramaRef);
+      }
+      await withFirestoreRetry(() => batch.commit());
+    }
+
+    if (epDocs.length === 0) {
+      await withFirestoreRetry(() => deleteDoc(dramaRef));
+    }
+
+    const verifiedSnap = await withFirestoreRetry(() => getDocFromServer(dramaRef));
+    if (verifiedSnap.exists()) {
+      throw new Error('Delete verification failed: drama still exists in Firestore.');
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `dramas/${dramaId}`);
+  }
 }
 
 export async function saveEpisodeAdmin(
   input: Omit<Episode, 'id' | 'createdAt' | 'updatedAt'> & {
     id?: string;
     preserveLegacyEmbed?: boolean;
+    customAllowedDomains?: string[];
   },
 ): Promise<string> {
-  const saved = await adminApiRequest<ServerEpisodeDTO>('/api/admin/episodes', {
-    method: 'POST',
-    body: JSON.stringify({
-      id: input.id && isValidId(input.id) ? input.id : undefined,
+  await requireAuthenticatedFirebaseAdmin();
+
+  if (!isValidId(input.dramaId)) {
+    throw new Error('Please select a valid parent drama.');
+  }
+
+  const dramaRef = doc(db, 'dramas', input.dramaId);
+  let parentDramaData: Partial<Drama> | null = null;
+  try {
+    const parentSnap = await withFirestoreRetry(() => getDoc(dramaRef));
+    if (!parentSnap.exists()) {
+      throw new Error('Parent drama does not exist in Firestore. Save the drama first.');
+    }
+    parentDramaData = parentSnap.data() as Partial<Drama>;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `dramas/${input.dramaId}`);
+  }
+
+  const cleanDramaTitle = (parentDramaData?.title || input.dramaTitle || '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.TITLE_MAX);
+  const cleanDramaPosterUrl = (parentDramaData?.posterUrl || input.dramaPosterUrl || '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.URL_MAX);
+  const cleanTitle = input.title.trim().slice(0, SCHEMA_LIMITS.EPISODE_TITLE_MAX);
+  const cleanTitleBn = (input.titleBn || '').trim().slice(0, SCHEMA_LIMITS.EPISODE_TITLE_MAX);
+  const cleanDesc = (input.description || '').trim().slice(0, SCHEMA_LIMITS.EPISODE_DESC_MAX);
+  const cleanThumbnail = (input.thumbnailUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX);
+  const cleanEpisodeNumber = Math.min(
+    1000,
+    Math.max(1, Math.floor(Number(input.episodeNumber) || 1)),
+  );
+  const cleanDuration = Math.min(
+    86400,
+    Math.max(0, Math.floor(Number(input.durationSeconds) || 0)),
+  );
+  const cleanIsFree = Boolean(input.isFree);
+  const cleanIsPublished = Boolean(input.isPublished);
+  const cleanAdCampaignId = cleanIsFree
+    ? ''
+    : (input.adCampaignId || '').trim().slice(0, SCHEMA_LIMITS.ID_MAX);
+
+  if (!cleanDramaTitle || !cleanTitle) {
+    throw new Error('Parent drama title and episode title are required.');
+  }
+  if (cleanThumbnail && !isSafeHttpOrAssetUrl(cleanThumbnail)) {
+    throw new Error('Episode thumbnail URL must be a valid https:// or asset URL.');
+  }
+
+  const rawBloggerUrl = (input.bloggerPostUrl || '').trim();
+  let savedBloggerUrl = '';
+  let savedEmbedUrl = '';
+  let savedEmbedProvider = '';
+  let savedYoutubeUrl = '';
+
+  if (rawBloggerUrl) {
+    const validated = validateBloggerPostUrl(rawBloggerUrl, input.customAllowedDomains || []);
+    if (validated.ok === false) {
+      throw new Error(validated.error);
+    }
+    savedBloggerUrl = validated.url;
+    savedEmbedProvider = validated.host;
+  } else if (input.preserveLegacyEmbed && (input.embedUrl || input.youtubeUrl)) {
+    savedEmbedUrl = (input.embedUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX);
+    savedEmbedProvider = (input.embedProvider || '').trim().slice(0, 120);
+    savedYoutubeUrl = (input.youtubeUrl || '').trim().slice(0, SCHEMA_LIMITS.YOUTUBE_URL_MAX);
+  } else {
+    throw new Error(
+      'A valid Blogger post URL is required (e.g., https://yourblog.blogspot.com/2026/12/episode-01.html).',
+    );
+  }
+
+  const episodeId = input.id && isValidId(input.id) ? input.id : generateStableDocId('ep');
+  const episodeRef = doc(db, 'episodes', episodeId);
+
+  try {
+    const existingSnap = await withFirestoreRetry(() => getDoc(episodeRef));
+    const fieldsPayload = {
       dramaId: input.dramaId,
-      dramaTitle: input.dramaTitle.trim().slice(0, SCHEMA_LIMITS.TITLE_MAX),
-      dramaPosterUrl: (input.dramaPosterUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX),
-      thumbnailUrl: (input.thumbnailUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX),
-      episodeNumber: Math.min(1000, Math.max(1, Math.floor(Number(input.episodeNumber) || 1))),
-      title: input.title.trim().slice(0, SCHEMA_LIMITS.EPISODE_TITLE_MAX),
-      titleBn: (input.titleBn || '').trim().slice(0, SCHEMA_LIMITS.EPISODE_TITLE_MAX),
-      description: (input.description || '').trim().slice(0, SCHEMA_LIMITS.EPISODE_DESC_MAX),
-      bloggerPostUrl: (input.bloggerPostUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX),
-      preserveLegacyEmbed: Boolean(input.preserveLegacyEmbed),
-      embedUrl: input.preserveLegacyEmbed
-        ? (input.embedUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX)
-        : '',
-      youtubeUrl: input.preserveLegacyEmbed
-        ? (input.youtubeUrl || '').trim().slice(0, SCHEMA_LIMITS.YOUTUBE_URL_MAX)
-        : '',
-      durationSeconds: Math.min(86400, Math.max(0, Math.floor(Number(input.durationSeconds) || 0))),
-      isFree: Boolean(input.isFree),
-      isPublished: Boolean(input.isPublished),
-      adCampaignId: (input.adCampaignId || '').trim().slice(0, SCHEMA_LIMITS.ID_MAX),
-    }),
-  });
-  return saved.id;
+      dramaTitle: cleanDramaTitle,
+      dramaPosterUrl: cleanDramaPosterUrl,
+      thumbnailUrl: cleanThumbnail,
+      episodeNumber: cleanEpisodeNumber,
+      title: cleanTitle,
+      titleBn: cleanTitleBn,
+      description: cleanDesc,
+      bloggerPostUrl: savedBloggerUrl,
+      embedUrl: savedEmbedUrl,
+      embedProvider: savedEmbedProvider,
+      youtubeUrl: savedYoutubeUrl,
+      durationSeconds: cleanDuration,
+      isFree: cleanIsFree,
+      isPublished: cleanIsPublished,
+      adCampaignId: cleanAdCampaignId,
+    };
+
+    if (existingSnap.exists()) {
+      await withFirestoreRetry(() =>
+        updateDoc(episodeRef, {
+          ...fieldsPayload,
+          updatedAt: serverTimestamp(),
+        }),
+      );
+    } else {
+      await withFirestoreRetry(() =>
+        setDoc(episodeRef, {
+          ...fieldsPayload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }),
+      );
+    }
+
+    const verifiedSnap = await withFirestoreRetry(() => getDocFromServer(episodeRef));
+    if (!verifiedSnap.exists()) {
+      throw new Error('Save verification failed: episode was not found in Firestore.');
+    }
+    const verified = verifiedSnap.data() as Partial<Episode>;
+    if (
+      verified.dramaId !== input.dramaId ||
+      verified.title !== cleanTitle ||
+      verified.isPublished !== cleanIsPublished
+    ) {
+      throw new Error('Episode save verification mismatch in Firestore. Please retry.');
+    }
+
+    return episodeId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `episodes/${episodeId}`);
+  }
+}
+
+export async function setEpisodePublishedAdmin(
+  episodeId: string,
+  isPublished: boolean,
+): Promise<void> {
+  if (!isValidId(episodeId)) {
+    throw new Error('Invalid episode ID.');
+  }
+  await requireAuthenticatedFirebaseAdmin();
+  const episodeRef = doc(db, 'episodes', episodeId);
+
+  try {
+    await withFirestoreRetry(() =>
+      updateDoc(episodeRef, {
+        isPublished: Boolean(isPublished),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    const verifiedSnap = await withFirestoreRetry(() => getDocFromServer(episodeRef));
+    if (!verifiedSnap.exists() || verifiedSnap.data()?.isPublished !== Boolean(isPublished)) {
+      throw new Error('Episode publish status could not be confirmed in Firestore.');
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `episodes/${episodeId}`);
+  }
 }
 
 export async function deleteEpisodeAdmin(episodeId: string): Promise<void> {
   if (!isValidId(episodeId)) {
     throw new Error('Invalid episode ID.');
   }
-  await adminApiRequest<{ ok: boolean }>(`/api/admin/episodes/${encodeURIComponent(episodeId)}`, {
-    method: 'DELETE',
-  });
+  await requireAuthenticatedFirebaseAdmin();
+  const episodeRef = doc(db, 'episodes', episodeId);
+
+  try {
+    await withFirestoreRetry(() => deleteDoc(episodeRef));
+    const verifiedSnap = await withFirestoreRetry(() => getDocFromServer(episodeRef));
+    if (verifiedSnap.exists()) {
+      throw new Error('Delete verification failed: episode still exists in Firestore.');
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `episodes/${episodeId}`);
+  }
 }
 
 export async function reorderEpisodesAdmin(
   orderedEpisodes: Episode[],
   dramaId?: string,
 ): Promise<void> {
-  const payload = orderedEpisodes.map((ep, idx) => ({
-    id: ep.id,
-    dramaId: ep.dramaId,
-    dramaTitle: ep.dramaTitle,
-    dramaPosterUrl: ep.dramaPosterUrl || '',
-    thumbnailUrl: ep.thumbnailUrl || '',
-    episodeNumber: idx + 1,
-    title: ep.title,
-    titleBn: ep.titleBn || '',
-    description: ep.description || '',
-    bloggerPostUrl: ep.bloggerPostUrl || '',
-    embedUrl: ep.embedUrl || '',
-    embedProvider: ep.embedProvider || '',
-    youtubeUrl: ep.youtubeUrl || '',
-    durationSeconds: ep.durationSeconds,
-    isFree: ep.isFree,
-    isPublished: ep.isPublished,
-    adCampaignId: ep.adCampaignId || '',
-    createdAtMs: toMillis(ep.createdAt) || Date.now(),
-    updatedAtMs: Date.now(),
-  }));
+  await requireAuthenticatedFirebaseAdmin();
+  const targetList = dramaId
+    ? orderedEpisodes.filter((ep) => ep.dramaId === dramaId && isValidId(ep.id))
+    : orderedEpisodes.filter((ep) => isValidId(ep.id));
 
-  await adminApiRequest<{ ok: boolean }>('/api/admin/episodes/reorder', {
-    method: 'POST',
-    body: JSON.stringify({ dramaId, episodes: payload }),
-  });
+  if (targetList.length === 0) return;
+
+  try {
+    for (let i = 0; i < targetList.length; i += 400) {
+      const batch = writeBatch(db);
+      const chunk = targetList.slice(i, i + 400);
+      chunk.forEach((ep, offset) => {
+        batch.update(doc(db, 'episodes', ep.id), {
+          episodeNumber: i + offset + 1,
+          updatedAt: serverTimestamp(),
+        });
+      });
+      await withFirestoreRetry(() => batch.commit());
+    }
+
+    // Verify first & last episode order persisted on server
+    const checkIndices = Array.from(new Set([0, targetList.length - 1]));
+    for (const idx of checkIndices) {
+      const verified = await withFirestoreRetry(() =>
+        getDocFromServer(doc(db, 'episodes', targetList[idx].id)),
+      );
+      if (!verified.exists() || verified.data()?.episodeNumber !== idx + 1) {
+        throw new Error('Episode reorder verification failed in Firestore.');
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, 'episodes');
+  }
 }
 
 export async function saveCampaignAdmin(
   input: Omit<AdCampaign, 'id' | 'createdAt' | 'updatedAt'> & { id?: string },
 ): Promise<string> {
-  const saved = await adminApiRequest<ServerAdCampaignDTO>('/api/admin/campaigns', {
-    method: 'POST',
-    body: JSON.stringify({
-      id: input.id && isValidId(input.id) ? input.id : undefined,
-      name: input.name.trim().slice(0, SCHEMA_LIMITS.CAMPAIGN_NAME_MAX),
-      provider: input.provider.trim().slice(0, SCHEMA_LIMITS.PROVIDER_MAX),
-      campaignIdentifier: input.campaignIdentifier.trim().slice(0, SCHEMA_LIMITS.CAMPAIGN_ID_MAX),
-      destinationUrl: input.destinationUrl.trim().slice(0, SCHEMA_LIMITS.URL_MAX),
-      rewardDurationSeconds: Math.min(
-        600,
-        Math.max(5, Math.floor(Number(input.rewardDurationSeconds) || 30)),
-      ),
-      isActive: Boolean(input.isActive),
-    }),
-  });
-  return saved.id;
+  await requireAuthenticatedFirebaseAdmin();
+
+  const cleanName = input.name.trim().slice(0, SCHEMA_LIMITS.CAMPAIGN_NAME_MAX);
+  const cleanProvider = input.provider.trim().slice(0, SCHEMA_LIMITS.PROVIDER_MAX);
+  const cleanIdentifier = input.campaignIdentifier.trim().slice(0, SCHEMA_LIMITS.CAMPAIGN_ID_MAX);
+  const cleanDest = input.destinationUrl.trim().slice(0, SCHEMA_LIMITS.URL_MAX);
+  const cleanDuration = Math.min(
+    600,
+    Math.max(5, Math.floor(Number(input.rewardDurationSeconds) || 30)),
+  );
+  const cleanActive = Boolean(input.isActive);
+
+  if (!cleanName || !cleanProvider || !cleanIdentifier || !isSafeExternalHttpUrl(cleanDest)) {
+    throw new Error('Valid campaign details and destination URL are required.');
+  }
+
+  const campaignId = input.id && isValidId(input.id) ? input.id : generateStableDocId('camp');
+  const campaignRef = doc(db, 'adCampaigns', campaignId);
+
+  try {
+    const existingSnap = await withFirestoreRetry(() => getDoc(campaignRef));
+    const fields = {
+      name: cleanName,
+      provider: cleanProvider,
+      campaignIdentifier: cleanIdentifier,
+      destinationUrl: cleanDest,
+      rewardDurationSeconds: cleanDuration,
+      isActive: cleanActive,
+    };
+
+    if (existingSnap.exists()) {
+      await withFirestoreRetry(() =>
+        updateDoc(campaignRef, {
+          ...fields,
+          updatedAt: serverTimestamp(),
+        }),
+      );
+    } else {
+      await withFirestoreRetry(() =>
+        setDoc(campaignRef, {
+          ...fields,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }),
+      );
+    }
+
+    const verified = await withFirestoreRetry(() => getDocFromServer(campaignRef));
+    if (!verified.exists() || verified.data()?.name !== cleanName) {
+      throw new Error('Campaign verification failed in Firestore.');
+    }
+    return campaignId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `adCampaigns/${campaignId}`);
+  }
+}
+
+export async function setCampaignActiveAdmin(
+  campaignId: string,
+  isActive: boolean,
+): Promise<void> {
+  if (!isValidId(campaignId)) {
+    throw new Error('Invalid campaign ID.');
+  }
+  await requireAuthenticatedFirebaseAdmin();
+  const campaignRef = doc(db, 'adCampaigns', campaignId);
+
+  try {
+    await withFirestoreRetry(() =>
+      updateDoc(campaignRef, {
+        isActive: Boolean(isActive),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    const verified = await withFirestoreRetry(() => getDocFromServer(campaignRef));
+    if (!verified.exists() || verified.data()?.isActive !== Boolean(isActive)) {
+      throw new Error('Campaign status could not be confirmed in Firestore.');
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `adCampaigns/${campaignId}`);
+  }
 }
 
 export async function deleteCampaignAdmin(campaignId: string): Promise<void> {
   if (!isValidId(campaignId)) {
     throw new Error('Invalid campaign ID.');
   }
-  await adminApiRequest<{ ok: boolean }>(
-    `/api/admin/campaigns/${encodeURIComponent(campaignId)}`,
-    { method: 'DELETE' },
-  );
+  await requireAuthenticatedFirebaseAdmin();
+  const campaignRef = doc(db, 'adCampaigns', campaignId);
+
+  try {
+    await withFirestoreRetry(() => deleteDoc(campaignRef));
+    const verified = await withFirestoreRetry(() => getDocFromServer(campaignRef));
+    if (verified.exists()) {
+      throw new Error('Delete verification failed: campaign still exists in Firestore.');
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `adCampaigns/${campaignId}`);
+  }
 }
 
 export async function saveWebsiteSettingsAdmin(settings: WebsiteSettings): Promise<void> {
+  await requireAuthenticatedFirebaseAdmin();
+
   const cleanCategories = settings.categories
     .map((c) => c.trim().slice(0, SCHEMA_LIMITS.CATEGORY_MAX))
     .filter(Boolean)
@@ -795,64 +994,132 @@ export async function saveWebsiteSettingsAdmin(settings: WebsiteSettings): Promi
     cleanCategories.push('Drama');
   }
 
-  await adminApiRequest<ServerWebsiteSettingsDTO>('/api/admin/settings', {
-    method: 'PUT',
-    body: JSON.stringify({
-      siteName: settings.siteName.trim().slice(0, SCHEMA_LIMITS.SITE_NAME_MAX) || 'NatokFlix',
-      siteNameBn: (settings.siteNameBn || '').trim().slice(0, SCHEMA_LIMITS.SITE_NAME_MAX),
-      logoUrl: (settings.logoUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX),
-      featuredDramaId: (settings.featuredDramaId || '').trim().slice(0, SCHEMA_LIMITS.ID_MAX),
-      categories: cleanCategories,
-      seoTitle: (settings.seoTitle || '').trim().slice(0, SCHEMA_LIMITS.SEO_TITLE_MAX),
-      seoDescription: (settings.seoDescription || '')
-        .trim()
-        .slice(0, SCHEMA_LIMITS.SEO_DESC_MAX),
-      defaultLanguage: settings.defaultLanguage === 'bn' ? 'bn' : 'en',
-      unlockPolicy:
-        settings.unlockPolicy === 'session_only' ? 'session_only' : 'account_persistent',
-    }),
-  });
-}
+  const cleanLogo = (settings.logoUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX);
+  if (cleanLogo && !isSafeHttpOrAssetUrl(cleanLogo)) {
+    throw new Error('Logo URL must be a valid https:// or asset URL.');
+  }
 
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        resolve(reader.result);
-      } else {
-        reject(new Error('Failed to read image file.'));
-      }
-    };
-    reader.onerror = () => reject(new Error('Failed to read image file.'));
-    reader.readAsDataURL(file);
-  });
+  const cleanSiteName =
+    settings.siteName.trim().slice(0, SCHEMA_LIMITS.SITE_NAME_MAX) || 'NatokFlix';
+
+  const settingsRef = doc(db, 'websiteSettings', 'global');
+  const payload = {
+    siteName: cleanSiteName,
+    siteNameBn: (settings.siteNameBn || '').trim().slice(0, SCHEMA_LIMITS.SITE_NAME_MAX),
+    logoUrl: cleanLogo,
+    featuredDramaId: (settings.featuredDramaId || '').trim().slice(0, SCHEMA_LIMITS.ID_MAX),
+    categories: cleanCategories,
+    seoTitle: (settings.seoTitle || '').trim().slice(0, SCHEMA_LIMITS.SEO_TITLE_MAX),
+    seoDescription: (settings.seoDescription || '')
+      .trim()
+      .slice(0, SCHEMA_LIMITS.SEO_DESC_MAX),
+    defaultLanguage: settings.defaultLanguage === 'bn' ? 'bn' : 'en',
+    unlockPolicy:
+      settings.unlockPolicy === 'session_only' ? 'session_only' : 'account_persistent',
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    const existingSnap = await withFirestoreRetry(() => getDoc(settingsRef));
+    if (existingSnap.exists()) {
+      await withFirestoreRetry(() => updateDoc(settingsRef, payload));
+    } else {
+      await withFirestoreRetry(() => setDoc(settingsRef, payload));
+    }
+
+    const verified = await withFirestoreRetry(() => getDocFromServer(settingsRef));
+    if (!verified.exists() || verified.data()?.siteName !== cleanSiteName) {
+      throw new Error('Website settings verification failed in Firestore.');
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'websiteSettings/global');
+  }
 }
 
 export async function uploadImageToStorage(
   file: File,
-  _folder: 'posters' | 'covers' | 'logos',
+  folder: 'posters' | 'covers' | 'logos',
 ): Promise<string> {
-  if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.type.toLowerCase())) {
+  await requireAuthenticatedFirebaseAdmin();
+
+  const lower = file.type.toLowerCase();
+  if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(lower)) {
     throw new Error('Only PNG, JPEG, and WebP images are allowed.');
   }
   if (file.size > 5 * 1024 * 1024) {
     throw new Error('Image size must be 5 MB or less.');
   }
-  const dataUrl = await readFileAsDataUrl(file);
-  const result = await adminApiRequest<{ url: string }>('/api/admin/upload-image', {
-    method: 'POST',
-    body: JSON.stringify({ dataUrl, mimeType: file.type }),
-  });
-  return result.url;
+
+  const ext = lower === 'image/png' ? 'png' : lower === 'image/webp' ? 'webp' : 'jpg';
+  const fileName = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}.${ext}`;
+  const storageRef = ref(storage, `${folder}/${fileName}`);
+
+  try {
+    await uploadBytes(storageRef, file, { contentType: lower });
+    return await getDownloadURL(storageRef);
+  } catch {
+    throw new Error(
+      'Firebase Storage upload is not enabled for this bucket. Paste a permanent HTTPS image URL instead (external image hosts never expire on Vercel).',
+    );
+  }
 }
 
-export async function seedStarterCatalogAdmin(_adminUsername?: string): Promise<void> {
-  const existing = await fetchAllDramasAdmin();
-  if (existing.length > 0) {
-    return;
+// --- Non-Destructive Integrity Check & Safe JSON Export ---
+
+export function analyzeCatalogIntegrity(
+  dramas: Drama[],
+  episodes: Episode[],
+): CatalogIntegrityReport {
+  const dramaIds = new Set(dramas.map((d) => d.id));
+  const orphanEpisodes = episodes.filter((ep) => !dramaIds.has(ep.dramaId));
+
+  const counts = new Map<
+    string,
+    { dramaId: string; dramaTitle: string; episodeNumber: number; count: number }
+  >();
+  for (const ep of episodes) {
+    const key = `${ep.dramaId}::${ep.episodeNumber}`;
+    const existing = counts.get(key);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      counts.set(key, {
+        dramaId: ep.dramaId,
+        dramaTitle: ep.dramaTitle,
+        episodeNumber: ep.episodeNumber,
+        count: 1,
+      });
+    }
   }
-  await adminApiRequest<{ seeded: boolean }>('/api/admin/seed-starter', {
-    method: 'POST',
-  });
+
+  const duplicateEpisodeNumbers = Array.from(counts.values()).filter((item) => item.count > 1);
+  return { orphanEpisodes, duplicateEpisodeNumbers };
+}
+
+export function buildCatalogBackupPayload(
+  dramas: Drama[],
+  episodes: Episode[],
+  campaigns: AdCampaign[],
+  settings: WebsiteSettings,
+) {
+  return {
+    exportedAt: new Date().toISOString(),
+    source: 'firestore',
+    dramas: dramas.map((d) => ({
+      ...d,
+      createdAtMs: toMillis(d.createdAt),
+      updatedAtMs: toMillis(d.updatedAt),
+    })),
+    episodes: episodes.map((e) => ({
+      ...e,
+      createdAtMs: toMillis(e.createdAt),
+      updatedAtMs: toMillis(e.updatedAt),
+    })),
+    campaigns: campaigns.map((c) => ({
+      ...c,
+      createdAtMs: toMillis(c.createdAt),
+      updatedAtMs: toMillis(c.updatedAt),
+    })),
+    settings,
+  };
 }

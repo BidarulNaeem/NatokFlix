@@ -17,6 +17,8 @@ export function HomePage() {
   const [dramas, setDramas] = useState<Drama[]>([]);
   const [latestEpisodes, setLatestEpisodes] = useState<Episode[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [quickSearch, setQuickSearch] = useState('');
 
@@ -24,6 +26,7 @@ export function HomePage() {
     let cancelled = false;
     async function load() {
       setLoading(true);
+      setLoadError(null);
       try {
         const [dramaList, epList] = await Promise.all([
           fetchPublishedDramas(60),
@@ -33,6 +36,12 @@ export function HomePage() {
           setDramas(dramaList);
           setLatestEpisodes(epList);
         }
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(
+            err instanceof Error ? err.message : 'Unable to load dramas right now. Please try again.',
+          );
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -41,7 +50,7 @@ export function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadNonce]);
 
   const featuredDrama = useMemo(() => {
     if (dramas.length === 0) return null;
@@ -189,6 +198,19 @@ export function HomePage() {
               </div>
             ))}
           </div>
+        ) : loadError ? (
+          <section className="rounded-2xl bg-[#141418] border border-rose-500/30 p-8 sm:p-10 text-center space-y-4">
+            <Clapperboard className="w-10 h-10 text-rose-400 mx-auto" />
+            <h2 className="text-lg font-semibold text-white">Unable to load catalog</h2>
+            <p className="text-sm text-zinc-400 max-w-md mx-auto">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => setReloadNonce((n) => n + 1)}
+              className="min-h-[40px] px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-semibold transition-colors"
+            >
+              Try Again
+            </button>
+          </section>
         ) : dramas.length === 0 ? (
           <section className="rounded-2xl bg-[#141418] border border-white/10 p-8 sm:p-12 text-center space-y-4">
             <Clapperboard className="w-10 h-10 text-zinc-500 mx-auto" />

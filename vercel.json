@@ -8,11 +8,7 @@
       "destination": "/api/index"
     },
     {
-      "source": "/uploads/(.*)",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/((?!api/|uploads/|assets/|src/assets/|.*\\.[a-zA-Z0-9]+$).*)",
+      "source": "/((?!api/|assets/|src/assets/|.*\\.[a-zA-Z0-9]+$).*)",
       "destination": "/index.html"
     }
   ]

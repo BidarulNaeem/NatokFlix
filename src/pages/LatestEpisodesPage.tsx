@@ -11,14 +11,21 @@ export function LatestEpisodesPage() {
   const { language, isEpisodeUnlocked } = useApp();
   const [episodes, setEpisodes] = useState<Episode[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       setLoading(true);
+      setLoadError(null);
       try {
         const list = await fetchLatestPublishedEpisodes(30);
         if (!cancelled) setEpisodes(list);
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : 'Unable to load latest episodes.');
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -27,7 +34,7 @@ export function LatestEpisodesPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadNonce]);
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6 min-h-[75vh]">
@@ -43,6 +50,18 @@ export function LatestEpisodesPage() {
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="h-24 rounded-xl bg-zinc-900 animate-pulse" />
           ))}
+        </div>
+      ) : loadError ? (
+        <div className="rounded-2xl bg-[#141418] border border-rose-500/30 p-10 text-center space-y-3">
+          <Clapperboard className="w-8 h-8 text-rose-400 mx-auto" />
+          <p className="text-sm text-zinc-300">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => setReloadNonce((n) => n + 1)}
+            className="min-h-[38px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors"
+          >
+            Try Again
+          </button>
         </div>
       ) : episodes.length === 0 ? (
         <div className="rounded-2xl bg-[#141418] border border-white/10 p-10 text-center space-y-2">

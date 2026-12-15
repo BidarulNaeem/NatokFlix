@@ -10,6 +10,8 @@ export function AllDramasPage() {
   const { language, settings } = useApp();
   const [dramas, setDramas] = useState<Drama[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [category, setCategory] = useState('All');
   const [sortBy, setSortBy] = useState<'latest' | 'trending' | 'az'>('latest');
 
@@ -17,9 +19,14 @@ export function AllDramasPage() {
     let cancelled = false;
     async function load() {
       setLoading(true);
+      setLoadError(null);
       try {
         const list = await fetchPublishedDramas(100);
         if (!cancelled) setDramas(list);
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : 'Unable to load dramas.');
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -28,7 +35,7 @@ export function AllDramasPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadNonce]);
 
   const visibleDramas = useMemo(() => {
     const filtered =
@@ -97,6 +104,18 @@ export function AllDramasPage() {
           {Array.from({ length: 8 }).map((_, i) => (
             <div key={i} className="aspect-[3/4] rounded-xl bg-zinc-900 animate-pulse" />
           ))}
+        </div>
+      ) : loadError ? (
+        <div className="rounded-2xl bg-[#141418] border border-rose-500/30 p-10 text-center space-y-3">
+          <Film className="w-8 h-8 text-rose-400 mx-auto" />
+          <p className="text-sm text-zinc-300">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => setReloadNonce((n) => n + 1)}
+            className="min-h-[38px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors"
+          >
+            Try Again
+          </button>
         </div>
       ) : visibleDramas.length === 0 ? (
         <div className="rounded-2xl bg-[#141418] border border-white/10 p-10 text-center space-y-2">

@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import { GoogleAuthProvider, getAuth } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -8,6 +8,14 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const storage = getStorage(app);
+
+export const ADMIN_OWNER_EMAIL = 'bidarul.official@gmail.com';
+
+export function createGoogleAuthProvider(): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  return provider;
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -33,6 +41,66 @@ export interface FirestoreErrorInfo {
       email?: string | null;
     }[];
   };
+}
+
+export function isFirestorePermissionError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '').toLowerCase()
+      : '';
+  return (
+    code.includes('permission-denied') ||
+    code.includes('unauthenticated') ||
+    msg.includes('missing or insufficient permissions') ||
+    msg.includes('permission-denied')
+  );
+}
+
+export function isTransientFirestoreError(error: unknown): boolean {
+  if (isFirestorePermissionError(error)) return false;
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '').toLowerCase()
+      : '';
+  return (
+    code.includes('unavailable') ||
+    code.includes('deadline-exceeded') ||
+    code.includes('aborted') ||
+    code.includes('internal') ||
+    code.includes('network-request-failed') ||
+    msg.includes('the client is offline') ||
+    msg.includes('unavailable') ||
+    msg.includes('deadline-exceeded') ||
+    msg.includes('network error')
+  );
+}
+
+export function formatReadableFirestoreError(error: unknown, fallbackMessage: string): string {
+  if (!(error instanceof Error)) {
+    return fallbackMessage;
+  }
+  const raw = error.message;
+  try {
+    const parsed = JSON.parse(raw) as Partial<FirestoreErrorInfo>;
+    if (parsed && typeof parsed.error === 'string') {
+      const inner = parsed.error.toLowerCase();
+      if (inner.includes('missing or insufficient permissions') || inner.includes('permission-denied')) {
+        return 'Firestore permission denied. Verify that your authorized Google owner account is connected in Admin Dashboard.';
+      }
+      if (inner.includes('quota exceeded')) {
+        return 'Firestore daily quota exceeded. Please try again after quota resets or upgrade your Firebase plan.';
+      }
+      if (inner.includes('the client is offline') || inner.includes('unavailable')) {
+        return 'Unable to reach Firestore right now. Check your internet connection and retry.';
+      }
+      return parsed.error;
+    }
+  } catch {
+    // Message is plain text
+  }
+  return raw || fallbackMessage;
 }
 
 export function handleFirestoreError(
