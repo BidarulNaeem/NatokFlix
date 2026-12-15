@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -295,6 +296,28 @@ export function UnlockEpisodeModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [countdownDone, handleCloseInSiteAdEarly, inSiteAdOpen]);
 
+  // Lock background page scroll while in-site ad viewer is open so touch gestures stay inside the ad
+  useEffect(() => {
+    if (!inSiteAdOpen || typeof document === 'undefined') return;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+    };
+  }, [inSiteAdOpen]);
+
+  // Fallback timer so a stalled third-party subresource never keeps the loading overlay visible
+  useEffect(() => {
+    if (!inSiteAdOpen || iframeLoaded) return;
+    const timer = window.setTimeout(() => {
+      setIframeLoaded(true);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [iframeLoaded, inSiteAdOpen]);
+
   // S2S webhook polling fallback (only when S2S webhook verification is active without a direct link)
   useEffect(() => {
     if (!adLaunchedS2S || prefersDirectVisit || !session || unlockSucceeded) return;
@@ -387,12 +410,12 @@ export function UnlockEpisodeModal({
 
   // Full-screen in-site Ad Viewer Overlay
   if (inSiteAdOpen && destinationUrl) {
-    return (
+    const adOverlay = (
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Sponsored Advertisement Viewer"
-        className="fixed inset-0 z-50 bg-[#09090B] flex flex-col"
+        className="fixed inset-0 h-[100dvh] w-full z-[9999] bg-[#09090B] flex flex-col overflow-hidden overscroll-none"
       >
         {/* Top Countdown & Action Bar */}
         <div className="bg-[#141418] border-b border-white/10 px-4 sm:px-6 py-3 shrink-0 space-y-2.5">
@@ -467,8 +490,11 @@ export function UnlockEpisodeModal({
           </div>
         </div>
 
-        {/* In-Site Ad Iframe Content */}
-        <div className="relative flex-1 bg-white">
+        {/* In-Site Ad Iframe Content (Touch-scrollable container for mobile & desktop) */}
+        <div
+          className="relative flex-1 min-h-0 w-full overflow-auto overscroll-contain bg-white"
+          style={{ WebkitOverflowScrolling: 'touch', touchAction: 'auto' }}
+        >
           {!iframeLoaded && (
             <div className="absolute inset-0 bg-[#09090B] flex flex-col items-center justify-center p-6 text-center z-10 pointer-events-none">
               <Loader2 className="w-8 h-8 text-rose-500 animate-spin mb-3" />
@@ -482,9 +508,11 @@ export function UnlockEpisodeModal({
             src={destinationUrl}
             title="Sponsored Advertisement"
             onLoad={() => setIframeLoaded(true)}
-            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+            allow="autoplay; fullscreen; clipboard-write; encrypted-media; picture-in-picture; web-share"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals allow-presentation"
             referrerPolicy="no-referrer-when-downgrade"
-            className="w-full h-full border-0 bg-white"
+            style={{ touchAction: 'auto' }}
+            className="block w-full h-full min-h-full border-0 bg-white"
           />
         </div>
 
@@ -504,12 +532,12 @@ export function UnlockEpisodeModal({
               href={destinationUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-zinc-300 hover:text-white inline-flex items-center gap-1 underline underline-offset-2"
+              className="text-zinc-200 hover:text-white inline-flex items-center gap-1 underline underline-offset-2 font-medium"
             >
               <span>
                 {language === 'bn'
-                  ? 'পেজ লোড না হলে আলাদা ট্যাবে দেখুন'
-                  : 'Open in separate tab if blocked'}
+                  ? 'স্ক্রোল বা ক্লিক না হলে আলাদা ট্যাবে দেখুন'
+                  : 'Open full page in tab if restricted'}
               </span>
               <ExternalLink className="w-3 h-3" />
             </a>
@@ -517,16 +545,17 @@ export function UnlockEpisodeModal({
         </div>
       </div>
     );
+    return typeof document !== 'undefined' ? createPortal(adOverlay, document.body) : adOverlay;
   }
 
-  return (
+  const lockModal = (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="unlock-modal-title"
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[9998] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
-      <div className="w-full sm:max-w-lg bg-[#141418] border border-white/10 rounded-t-3xl sm:rounded-2xl p-6 space-y-5 shadow-2xl">
+      <div className="w-full sm:max-w-lg max-h-[90dvh] overflow-y-auto bg-[#141418] border border-white/10 rounded-t-3xl sm:rounded-2xl p-6 space-y-5 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
@@ -651,4 +680,6 @@ export function UnlockEpisodeModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(lockModal, document.body) : lockModal;
 }
