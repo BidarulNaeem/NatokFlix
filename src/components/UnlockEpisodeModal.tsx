@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AlertCircle,
+  AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   Clock,
   ExternalLink,
+  Loader2,
   Lock,
   ShieldCheck,
   X,
@@ -46,17 +48,19 @@ export function UnlockEpisodeModal({
   const [session, setSession] = useState<AdSessionState | null>(null);
   const [directVisit, setDirectVisit] = useState<DirectVisitState | null>(null);
   const [creatingSession, setCreatingSession] = useState(false);
-  const [adLaunched, setAdLaunched] = useState(false);
+
+  // In-site Adsterra Direct Link viewer state
+  const [inSiteAdOpen, setInSiteAdOpen] = useState(false);
+  const [iframeLoaded, setIframeLoaded] = useState(false);
+  const [adLaunchedS2S, setAdLaunchedS2S] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState(REQUIRED_AD_WAIT_SECONDS);
+  const [countdownDone, setCountdownDone] = useState(false);
   const [verifyingDirect, setVerifyingDirect] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [earlyClosedWarning, setEarlyClosedWarning] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [unlockSucceeded, setUnlockSucceeded] = useState(false);
 
   const targetEndTimeRef = useRef<number>(0);
-  const adClickedAtRef = useRef<number>(0);
-  const leftSiteRef = useRef<boolean>(false);
-  const completingRef = useRef<boolean>(false);
 
   const epTitle = language === 'bn' && episode.titleBn ? episode.titleBn : episode.title;
 
@@ -74,7 +78,7 @@ export function UnlockEpisodeModal({
     Boolean(safeEpisodeDirectLink) ||
     (Boolean(safeCampaignUrl) && session?.verificationMode === 'provider_unconfigured');
 
-  // Initialize S2S campaign session only when no direct episode link is set
+  // Initialize S2S campaign session only when no direct episode link is configured
   useEffect(() => {
     if (safeEpisodeDirectLink || !campaign || !safeCampaignUrl) return;
     let cancelled = false;
@@ -125,35 +129,19 @@ export function UnlockEpisodeModal({
     };
   }, [campaign, episode.dramaId, episode.id, safeCampaignUrl, safeEpisodeDirectLink, viewerSessionKey]);
 
-  const cancelDirectVisitEarly = useCallback(
-    (reasonBn: string, reasonEn: string) => {
-      setAdLaunched(false);
-      setDirectVisit(null);
-      setVerifyingDirect(false);
-      setRemainingSeconds(REQUIRED_AD_WAIT_SECONDS);
-      targetEndTimeRef.current = 0;
-      adClickedAtRef.current = 0;
-      leftSiteRef.current = false;
-      completingRef.current = false;
-      setErrorMsg(language === 'bn' ? reasonBn : reasonEn);
-    },
-    [language],
-  );
-
-  const startDirectAdVisit = useCallback(async () => {
+  const handleOpenInSiteAd = useCallback(async () => {
     if (!destinationUrl) return;
     setErrorMsg(null);
-    setStatusMessage(null);
+    setEarlyClosedWarning(null);
+    setCountdownDone(false);
+    setIframeLoaded(false);
     setVerifyingDirect(false);
-    completingRef.current = false;
-    leftSiteRef.current = false;
+    setDirectVisit(null);
 
     const now = Date.now();
-    adClickedAtRef.current = now;
     targetEndTimeRef.current = now + REQUIRED_AD_WAIT_SECONDS * 1000;
     setRemainingSeconds(REQUIRED_AD_WAIT_SECONDS);
-    setAdLaunched(true);
-    setDirectVisit(null);
+    setInSiteAdOpen(true);
 
     try {
       const token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
@@ -172,21 +160,42 @@ export function UnlockEpisodeModal({
       });
       const data = (await res.json()) as DirectVisitState & { error?: string };
       if (!res.ok || !data.visitToken) {
-        throw new Error(data.error || 'Could not start ad countdown.');
+        throw new Error(data.error || 'Could not initialize ad timer.');
       }
       const waitSec = data.minWaitSeconds || REQUIRED_AD_WAIT_SECONDS;
       targetEndTimeRef.current = Date.now() + waitSec * 1000;
       setRemainingSeconds(waitSec);
       setDirectVisit(data);
     } catch (err) {
-      setAdLaunched(false);
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to start ad verification.');
+      setInSiteAdOpen(false);
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to start ad countdown.');
     }
   }, [destinationUrl, episode.dramaId, episode.id, viewerSessionKey]);
 
-  const completeVisit = useCallback(async () => {
-    if (!directVisit || completingRef.current || unlockSucceeded) return;
-    completingRef.current = true;
+  const handleCloseInSiteAdEarly = useCallback(() => {
+    if (countdownDone) {
+      return;
+    }
+    setInSiteAdOpen(false);
+    setDirectVisit(null);
+    setCountdownDone(false);
+    setRemainingSeconds(REQUIRED_AD_WAIT_SECONDS);
+    targetEndTimeRef.current = 0;
+    setEarlyClosedWarning(
+      language === 'bn'
+        ? 'সতর্কবার্তা: ৩০ সেকেন্ড কাউন্টডাউন শেষ হওয়ার আগেই আপনি বিজ্ঞাপনটি কেটে দিয়েছেন! ভিডিও আনলক হয়নি। ভিডিওটি আনলক করতে পুনরায় বিজ্ঞাপনে প্রবেশ করে পুরো ৩০ সেকেন্ড অপেক্ষা করুন।'
+        : 'Warning: You closed the ad before the 30-second countdown finished. The episode remains locked. Reopen the ad and wait the full 30 seconds to unlock.',
+    );
+  }, [countdownDone, language]);
+
+  const handleContinueAfterCountdown = useCallback(async () => {
+    if (!countdownDone || verifyingDirect || unlockSucceeded) return;
+    if (!directVisit) {
+      setErrorMsg('Ad verification token is missing. Please try opening the ad again.');
+      setInSiteAdOpen(false);
+      return;
+    }
+
     setVerifyingDirect(true);
     setErrorMsg(null);
 
@@ -214,15 +223,16 @@ export function UnlockEpisodeModal({
       };
 
       if (res.status === 425 && typeof data.remainingMs === 'number') {
-        completingRef.current = false;
-        setVerifyingDirect(false);
+        const extraSec = Math.max(1, Math.ceil(data.remainingMs / 1000));
         targetEndTimeRef.current = Date.now() + data.remainingMs;
-        setRemainingSeconds(Math.max(1, Math.ceil(data.remainingMs / 1000)));
+        setCountdownDone(false);
+        setRemainingSeconds(extraSec);
+        setVerifyingDirect(false);
         return;
       }
 
       if (!res.ok || !data.unlocked || !data.tokenJti) {
-        throw new Error(data.error || 'Unable to verify sponsored ad visit.');
+        throw new Error(data.error || 'Unable to verify ad completion.');
       }
 
       await markEpisodeUnlocked({
@@ -234,117 +244,60 @@ export function UnlockEpisodeModal({
       });
 
       setUnlockSucceeded(true);
-      setStatusMessage(
-        language === 'bn'
-          ? '৩০ সেকেন্ড বিজ্ঞাপন দেখা সফল হয়েছে! এপিসোড আনলক করা হয়েছে।'
-          : '30-second ad visit verified. Episode unlocked!',
-      );
+      setInSiteAdOpen(false);
       onUnlocked();
     } catch (err) {
-      completingRef.current = false;
-      setAdLaunched(false);
+      setInSiteAdOpen(false);
       setErrorMsg(err instanceof Error ? err.message : 'Unable to unlock episode.');
     } finally {
       setVerifyingDirect(false);
     }
   }, [
     campaign?.id,
+    countdownDone,
     directVisit,
     episode.dramaId,
     episode.id,
-    language,
     markEpisodeUnlocked,
     onUnlocked,
     unlockSucceeded,
+    verifyingDirect,
     viewerSessionKey,
   ]);
 
-  // Enforce staying on the opened ad page for the full 30-second countdown
+  // Wall-clock 30-second countdown while the in-site ad viewer is open
   useEffect(() => {
-    if (!adLaunched || !prefersDirectVisit || unlockSucceeded) return;
-
-    const handleLeftTab = () => {
-      if (document.hidden || !document.hasFocus()) {
-        leftSiteRef.current = true;
-      }
-    };
-
-    const handleReturnedToNatokFlix = () => {
-      const now = Date.now();
-      const sinceClick = now - adClickedAtRef.current;
-
-      // Ignore brief browser focus transition right after anchor click (<1s)
-      if (sinceClick < 1000) return;
-
-      if (!document.hidden && document.hasFocus()) {
-        const msRemaining = targetEndTimeRef.current - now;
-        if (leftSiteRef.current && msRemaining > 500) {
-          cancelDirectVisitEarly(
-            `আপনি ${Math.ceil(msRemaining / 1000)} সেকেন্ড বাকি থাকতেই বিজ্ঞাপন পেজ থেকে ফিরে এসেছেন! এপিসোড আনলক করতে বিজ্ঞাপন পেজে পুরো ৩০ সেকেন্ড থাকা বাধ্যতামূলক।`,
-            `You returned ${Math.ceil(msRemaining / 1000)}s before the 30-second countdown finished. Stay on the sponsored ad page for the full 30 seconds to unlock.`,
-          );
-          return;
-        }
-
-        if (msRemaining <= 0 && directVisit) {
-          setRemainingSeconds(0);
-          void completeVisit();
-        }
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleLeftTab);
-    document.addEventListener('visibilitychange', handleReturnedToNatokFlix);
-    window.addEventListener('blur', handleLeftTab);
-    window.addEventListener('focus', handleReturnedToNatokFlix);
+    if (!inSiteAdOpen || countdownDone) return;
 
     const timer = window.setInterval(() => {
-      const now = Date.now();
-      const sinceClick = now - adClickedAtRef.current;
-
-      if (document.hidden || !document.hasFocus()) {
-        leftSiteRef.current = true;
-      }
-
-      // If 2.5 seconds after clicking, the user is STILL focused on NatokFlix (never stayed on ad tab)
-      if (sinceClick >= 2500 && !leftSiteRef.current && !document.hidden && document.hasFocus()) {
-        cancelDirectVisitEarly(
-          'বিজ্ঞাপনের পেজে যাওয়া হয়নি বা সাথে সাথেই কেটে দেওয়া হয়েছে। আনলক করতে বিজ্ঞাপনের পেজে পুরো ৩০ সেকেন্ড অবস্থান করুন।',
-          'You stayed on this tab instead of viewing the sponsored ad page. Keep the ad page open for 30 seconds to unlock.',
-        );
-        return;
-      }
-
-      const msRemaining = targetEndTimeRef.current - now;
-      if (msRemaining <= 0) {
+      const msLeft = targetEndTimeRef.current - Date.now();
+      if (msLeft <= 0) {
         setRemainingSeconds(0);
-        if (directVisit && !completingRef.current) {
-          void completeVisit();
-        }
+        setCountdownDone(true);
+        window.clearInterval(timer);
       } else {
-        setRemainingSeconds(Math.ceil(msRemaining / 1000));
+        setRemainingSeconds(Math.ceil(msLeft / 1000));
       }
-    }, 500);
+    }, 250);
 
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', handleLeftTab);
-      document.removeEventListener('visibilitychange', handleReturnedToNatokFlix);
-      window.removeEventListener('blur', handleLeftTab);
-      window.removeEventListener('focus', handleReturnedToNatokFlix);
-    };
-  }, [
-    adLaunched,
-    cancelDirectVisitEarly,
-    completeVisit,
-    directVisit,
-    prefersDirectVisit,
-    unlockSucceeded,
-  ]);
+    return () => window.clearInterval(timer);
+  }, [countdownDone, inSiteAdOpen]);
 
-  // S2S webhook polling fallback (only when S2S webhook verification is active without direct link)
+  // Escape key while in-site ad viewer is open triggers early close warning
   useEffect(() => {
-    if (!adLaunched || prefersDirectVisit || !session || unlockSucceeded) return;
+    if (!inSiteAdOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !countdownDone) {
+        handleCloseInSiteAdEarly();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [countdownDone, handleCloseInSiteAdEarly, inSiteAdOpen]);
+
+  // S2S webhook polling fallback (only when S2S webhook verification is active without a direct link)
+  useEffect(() => {
+    if (!adLaunchedS2S || prefersDirectVisit || !session || unlockSucceeded) return;
 
     const timer = window.setInterval(async () => {
       try {
@@ -397,7 +350,6 @@ export function UnlockEpisodeModal({
             verifiedProvider: redeemData.verifiedProvider || campaign?.provider || 'verified-ad',
           });
           setUnlockSucceeded(true);
-          setStatusMessage('Ad completion verified by server. Episode unlocked.');
           onUnlocked();
         } else if (data.status === 'expired') {
           window.clearInterval(timer);
@@ -410,7 +362,7 @@ export function UnlockEpisodeModal({
 
     return () => window.clearInterval(timer);
   }, [
-    adLaunched,
+    adLaunchedS2S,
     campaign?.id,
     campaign?.provider,
     episode.dramaId,
@@ -433,9 +385,139 @@ export function UnlockEpisodeModal({
     ),
   );
 
-  const readyToClick = prefersDirectVisit
-    ? Boolean(destinationUrl && !adLaunched)
-    : Boolean(destinationUrl && session && !creatingSession);
+  // Full-screen in-site Ad Viewer Overlay
+  if (inSiteAdOpen && destinationUrl) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Sponsored Advertisement Viewer"
+        className="fixed inset-0 z-50 bg-[#09090B] flex flex-col"
+      >
+        {/* Top Countdown & Action Bar */}
+        <div className="bg-[#141418] border-b border-white/10 px-4 sm:px-6 py-3 shrink-0 space-y-2.5">
+          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              {countdownDone ? (
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs sm:text-sm font-semibold">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>
+                    {language === 'bn'
+                      ? '৩০ সেকেন্ড সম্পন্ন! এখন কন্টিনিউ ক্লিক করুন'
+                      : '30 seconds complete! Click Continue to unlock'}
+                  </span>
+                </div>
+              ) : (
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs sm:text-sm font-semibold">
+                  <Clock className="w-4 h-4 shrink-0 animate-pulse" />
+                  <span className="font-mono-tabular">
+                    {language === 'bn'
+                      ? `বিজ্ঞাপন চলছে · ${remainingSeconds} সেকেন্ড বাকি`
+                      : `Sponsored Ad · ${remainingSeconds}s remaining`}
+                  </span>
+                </div>
+              )}
+
+              <p className="hidden md:block text-xs text-zinc-400 truncate">
+                {t(language, 'episodeLabel')} {episode.episodeNumber} · {epTitle}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              {countdownDone ? (
+                <button
+                  type="button"
+                  disabled={verifyingDirect}
+                  onClick={() => void handleContinueAfterCountdown()}
+                  className="min-h-[40px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors shadow-lg"
+                >
+                  {verifyingDirect ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>{language === 'bn' ? 'আনলক হচ্ছে...' : 'Unlocking...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{language === 'bn' ? 'কন্টিনিউ (ভিডিও দেখুন)' : 'Continue to Video'}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleCloseInSiteAdEarly}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-200 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                  <span>{language === 'bn' ? 'এডস কেটে দিন' : 'Close Ad'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Progress Bar */}
+          <div className="max-w-6xl mx-auto w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+            <div
+              className={`h-full transition-all duration-300 ${
+                countdownDone ? 'bg-emerald-500' : 'bg-rose-600'
+              }`}
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+        </div>
+
+        {/* In-Site Ad Iframe Content */}
+        <div className="relative flex-1 bg-white">
+          {!iframeLoaded && (
+            <div className="absolute inset-0 bg-[#09090B] flex flex-col items-center justify-center p-6 text-center z-10 pointer-events-none">
+              <Loader2 className="w-8 h-8 text-rose-500 animate-spin mb-3" />
+              <p className="text-sm text-zinc-300">
+                {language === 'bn' ? 'বিজ্ঞাপন লোড হচ্ছে...' : 'Loading sponsored page...'}
+              </p>
+            </div>
+          )}
+
+          <iframe
+            src={destinationUrl}
+            title="Sponsored Advertisement"
+            onLoad={() => setIframeLoaded(true)}
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+            referrerPolicy="no-referrer-when-downgrade"
+            className="w-full h-full border-0 bg-white"
+          />
+        </div>
+
+        {/* Bottom Status / Fallback Strip */}
+        <div className="bg-[#141418] border-t border-white/10 px-4 sm:px-6 py-2.5 shrink-0">
+          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+            <span>
+              {countdownDone
+                ? language === 'bn'
+                  ? 'উপরের সবুজ "কন্টিনিউ" বাটনে ক্লিক করে ভিডিও পেজে ফিরে যান।'
+                  : 'Click "Continue to Video" above to unlock and watch.'
+                : language === 'bn'
+                  ? '৩০ সেকেন্ড শেষ হওয়ার আগে এডস কেটে দিলে ভিডিও আনলক হবে না।'
+                  : 'Closing before 30 seconds will cancel unlock and keep the episode locked.'}
+            </span>
+            <a
+              href={destinationUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-zinc-300 hover:text-white inline-flex items-center gap-1 underline underline-offset-2"
+            >
+              <span>
+                {language === 'bn'
+                  ? 'পেজ লোড না হলে আলাদা ট্যাবে দেখুন'
+                  : 'Open in separate tab if blocked'}
+              </span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -469,15 +551,26 @@ export function UnlockEpisodeModal({
           </button>
         </div>
 
+        {/* Red Warning Banner when closed before 30s */}
+        {earlyClosedWarning && (
+          <div
+            role="alert"
+            className="rounded-xl bg-red-600/20 border border-red-500/70 p-4 text-xs sm:text-sm text-red-200 flex items-start gap-3 shadow-lg"
+          >
+            <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+            <span className="font-medium leading-relaxed">{earlyClosedWarning}</span>
+          </div>
+        )}
+
         <p className="text-sm text-zinc-300 leading-relaxed">
           {language === 'bn'
-            ? 'নিচের বাটনে ক্লিক করলে বিজ্ঞাপনের পেজ খুলবে। এপিসোড আনলক করতে সেই বিজ্ঞাপন পেজে পুরো ৩০ সেকেন্ড অবস্থান করা বাধ্যতামূলক—সময়ের আগে কেটে দিলে বা ফিরে এলে আনলক হবে না।'
-            : 'Click below to open the sponsored ad page. Staying on that page for the full 30-second countdown is mandatory—closing it or returning early will cancel the unlock.'}
+            ? 'নিচের বাটনে ক্লিক করলে সাইটের ভেতরেই বিজ্ঞাপনটি খুলবে এবং ৩০ সেকেন্ড কাউন্টডাউন শুরু হবে। ৩০ সেকেন্ড শেষ হলে "কন্টিনিউ" বাটনে ক্লিক করলেই ভিডিও আনলক হয়ে চালু হবে।'
+            : 'Click below to view the sponsored ad right inside the site with a 30-second countdown. Once it reaches 0, click Continue to unlock and play the episode.'}
         </p>
 
         {!destinationUrl && (
           <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 p-4 flex items-start gap-3 text-xs text-amber-200">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
             <span>
               No Adsterra Direct Link or active rewarded ad campaign is assigned to this episode
               yet. Add a direct link in the Admin Dashboard to enable unlocking.
@@ -486,8 +579,11 @@ export function UnlockEpisodeModal({
         )}
 
         {errorMsg && (
-          <div className="rounded-xl bg-rose-500/10 border border-rose-500/25 p-3.5 text-xs text-rose-200 flex items-start gap-2.5">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+          <div
+            role="alert"
+            className="rounded-xl bg-red-600/15 border border-red-500/50 p-3.5 text-xs text-red-200 flex items-start gap-2.5"
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-400" />
             <span>{errorMsg}</span>
           </div>
         )}
@@ -495,44 +591,15 @@ export function UnlockEpisodeModal({
         {unlockSucceeded ? (
           <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-4 flex items-center gap-3 text-sm text-emerald-200">
             <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-            <span>{statusMessage}</span>
+            <span>
+              {language === 'bn'
+                ? 'এপিসোড আনলক করা হয়েছে! এখন ভিডিও দেখতে পারবেন।'
+                : 'Episode unlocked! Enjoy watching.'}
+            </span>
           </div>
         ) : (
           <>
-            {adLaunched && prefersDirectVisit && (
-              <div className="rounded-xl bg-zinc-900 border border-amber-500/30 p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2 text-xs font-medium text-white">
-                  <span className="inline-flex items-center gap-2">
-                    <Clock className="w-4 h-4 text-amber-400" />
-                    <span>
-                      {verifyingDirect
-                        ? language === 'bn'
-                          ? 'আনলক যাচাই করা হচ্ছে...'
-                          : 'Verifying 30s ad visit...'
-                        : language === 'bn'
-                          ? `বিজ্ঞাপন পেজে থাকুন — ${remainingSeconds} সেকেন্ড বাকি`
-                          : `Stay on ad page — ${remainingSeconds}s remaining`}
-                    </span>
-                  </span>
-                  <span className="font-mono-tabular text-amber-300">{remainingSeconds}s</span>
-                </div>
-
-                <div className="w-full h-2 rounded-full bg-zinc-800 overflow-hidden">
-                  <div
-                    className="h-full bg-rose-600 transition-all duration-300"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-
-                <p className="text-[11px] text-zinc-400 leading-relaxed">
-                  {language === 'bn'
-                    ? 'কাউন্টডাউন শেষ না হওয়া পর্যন্ত খোলা বিজ্ঞাপনের ট্যাবটি কাটবেন না। ৩০ সেকেন্ড পূর্ণ হলে ফিরে এলেই ভিডিও চালু হবে।'
-                    : 'Do not close the opened ad tab before the 30-second countdown reaches 0.'}
-                </p>
-              </div>
-            )}
-
-            {adLaunched && !prefersDirectVisit && session && (
+            {adLaunchedS2S && !prefersDirectVisit && session && (
               <div className="rounded-xl bg-zinc-900 border border-white/10 p-4 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-medium text-white">
                   <ShieldCheck className="w-4 h-4 text-rose-400" />
@@ -545,32 +612,32 @@ export function UnlockEpisodeModal({
             )}
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
-              {destinationUrl && (
+              {destinationUrl && prefersDirectVisit && (
+                <button
+                  type="button"
+                  onClick={() => void handleOpenInSiteAd()}
+                  className="flex-1 min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <span>{t(language, 'watchAdToUnlock')}</span>
+                  <Clock className="w-4 h-4" />
+                </button>
+              )}
+
+              {destinationUrl && !prefersDirectVisit && (
                 <a
                   href={destinationUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => {
-                    if (prefersDirectVisit) {
-                      void startDirectAdVisit();
-                    } else {
-                      setAdLaunched(true);
-                    }
-                  }}
+                  onClick={() => setAdLaunchedS2S(true)}
                   className={`flex-1 min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
-                    !readyToClick ? 'pointer-events-none opacity-60' : ''
+                    !session || creatingSession ? 'pointer-events-none opacity-60' : ''
                   }`}
                 >
-                  <span>
-                    {adLaunched && prefersDirectVisit
-                      ? language === 'bn'
-                        ? `বিজ্ঞাপন চলছে (${remainingSeconds}s)...`
-                        : `Ad Active (${remainingSeconds}s)...`
-                      : t(language, 'watchAdToUnlock')}
-                  </span>
+                  <span>{t(language, 'watchAdToUnlock')}</span>
                   <ExternalLink className="w-4 h-4" />
                 </a>
               )}
+
               <button
                 type="button"
                 onClick={onClose}
