@@ -29,6 +29,7 @@ import {
   isSafeExternalHttpUrl,
   isSafeHttpOrAssetUrl,
   isValidId,
+  parseAndValidateYouTubeEmbed,
   SCHEMA_LIMITS,
   slugify,
   validateBloggerPostUrl,
@@ -659,6 +660,7 @@ export async function deleteDramaAdmin(dramaId: string): Promise<void> {
 export async function saveEpisodeAdmin(
   input: Omit<Episode, 'id' | 'createdAt' | 'updatedAt'> & {
     id?: string;
+    embedCode?: string;
     preserveLegacyEmbed?: boolean;
     customAllowedDomains?: string[];
   },
@@ -712,26 +714,37 @@ export async function saveEpisodeAdmin(
     throw new Error('Episode thumbnail URL must be a valid https:// or asset URL.');
   }
 
+  const rawEmbedInput = (input.embedCode || input.embedUrl || input.youtubeUrl || '').trim();
   const rawBloggerUrl = (input.bloggerPostUrl || '').trim();
   let savedBloggerUrl = '';
   let savedEmbedUrl = '';
   let savedEmbedProvider = '';
   let savedYoutubeUrl = '';
 
-  if (rawBloggerUrl) {
+  if (rawEmbedInput) {
+    const parsedYt = parseAndValidateYouTubeEmbed(rawEmbedInput);
+    if (parsedYt.ok) {
+      savedEmbedUrl = parsedYt.embedUrl;
+      savedEmbedProvider = parsedYt.embedProvider;
+      savedYoutubeUrl = parsedYt.youtubeUrl;
+      savedBloggerUrl = '';
+    } else if (input.preserveLegacyEmbed && (input.embedUrl || input.youtubeUrl)) {
+      savedEmbedUrl = (input.embedUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX);
+      savedEmbedProvider = (input.embedProvider || '').trim().slice(0, 120);
+      savedYoutubeUrl = (input.youtubeUrl || '').trim().slice(0, SCHEMA_LIMITS.YOUTUBE_URL_MAX);
+    } else {
+      throw new Error(parsedYt.error);
+    }
+  } else if (rawBloggerUrl) {
     const validated = validateBloggerPostUrl(rawBloggerUrl, input.customAllowedDomains || []);
     if (validated.ok === false) {
       throw new Error(validated.error);
     }
     savedBloggerUrl = validated.url;
     savedEmbedProvider = validated.host;
-  } else if (input.preserveLegacyEmbed && (input.embedUrl || input.youtubeUrl)) {
-    savedEmbedUrl = (input.embedUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX);
-    savedEmbedProvider = (input.embedProvider || '').trim().slice(0, 120);
-    savedYoutubeUrl = (input.youtubeUrl || '').trim().slice(0, SCHEMA_LIMITS.YOUTUBE_URL_MAX);
   } else {
     throw new Error(
-      'A valid Blogger post URL is required (e.g., https://yourblog.blogspot.com/2026/12/episode-01.html).',
+      'YouTube embed code (<iframe>) or YouTube video URL is required.',
     );
   }
 

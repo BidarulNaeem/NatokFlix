@@ -1,16 +1,17 @@
-import { useEffect, useState } from 'react';
-import { CheckCircle2, Info, Link2, Upload, X } from 'lucide-react';
+import { useState } from 'react';
+import { CheckCircle2, Code2, Info, Upload, X } from 'lucide-react';
 import { formatReadableFirestoreError } from '../../lib/firebase';
 import {
-  fetchBloggerAllowedDomainsAdmin,
   generateStableDocId,
   saveEpisodeAdmin,
   uploadImageToStorage,
 } from '../../lib/firestoreService';
 import {
+  formatIframeFromEmbedUrl,
   isSafeHttpOrAssetUrl,
+  parseAndValidateYouTubeEmbed,
+  resolveEpisodeEmbed,
   SCHEMA_LIMITS,
-  validateBloggerPostUrl,
 } from '../../lib/validation';
 import type { AdCampaign, Drama, Episode } from '../../types/drama';
 
@@ -22,8 +23,8 @@ export interface EpisodeFormState {
   titleBn: string;
   description: string;
   thumbnailUrl: string;
-  bloggerPostUrl: string;
-  hasLegacySource?: boolean;
+  youtubeEmbedCode: string;
+  legacyBloggerPostUrl?: string;
   durationSeconds: number;
   isFree: boolean;
   isPublished: boolean;
@@ -42,8 +43,8 @@ export function buildNewEpisodeState(
     titleBn: '',
     description: '',
     thumbnailUrl: '',
-    bloggerPostUrl: '',
-    hasLegacySource: false,
+    youtubeEmbedCode: '',
+    legacyBloggerPostUrl: '',
     durationSeconds: 600,
     isFree: nextEpisodeNumber === 1,
     isPublished: true,
@@ -52,8 +53,11 @@ export function buildNewEpisodeState(
 }
 
 export function buildEditEpisodeState(ep: Episode): EpisodeFormState {
-  const hasBlogger = Boolean((ep.bloggerPostUrl || '').trim());
-  const hasLegacy = !hasBlogger && Boolean((ep.embedUrl || ep.youtubeUrl || '').trim());
+  const resolved = resolveEpisodeEmbed(ep);
+  const initialEmbedCode = resolved
+    ? formatIframeFromEmbedUrl(resolved.embedUrl)
+    : (ep.embedUrl || ep.youtubeUrl || '').trim();
+
   return {
     id: ep.id,
     dramaId: ep.dramaId,
@@ -62,8 +66,8 @@ export function buildEditEpisodeState(ep: Episode): EpisodeFormState {
     titleBn: ep.titleBn || '',
     description: ep.description || '',
     thumbnailUrl: ep.thumbnailUrl || '',
-    bloggerPostUrl: ep.bloggerPostUrl || '',
-    hasLegacySource: hasLegacy,
+    youtubeEmbedCode: initialEmbedCode,
+    legacyBloggerPostUrl: !initialEmbedCode ? (ep.bloggerPostUrl || '').trim() : '',
     durationSeconds: ep.durationSeconds,
     isFree: ep.isFree,
     isPublished: ep.isPublished,
@@ -91,28 +95,11 @@ export function EpisodeFormModal({
   const [saving, setSaving] = useState(false);
   const [uploadingThumb, setUploadingThumb] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [customAllowedDomains, setCustomAllowedDomains] = useState<string[]>([]);
-  const [showDomainHelp, setShowDomainHelp] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetchBloggerAllowedDomainsAdmin()
-      .then((domains) => {
-        if (!cancelled && domains.length > 0) {
-          setCustomAllowedDomains(domains);
-        }
-      })
-      .catch(() => {
-        // Default *.blogspot.* rules apply automatically
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const [showEmbedHelp, setShowEmbedHelp] = useState(false);
 
   const parentDrama = dramas.find((d) => d.id === form.dramaId);
-  const bloggerValidation = form.bloggerPostUrl.trim()
-    ? validateBloggerPostUrl(form.bloggerPostUrl, customAllowedDomains)
+  const ytValidation = form.youtubeEmbedCode.trim()
+    ? parseAndValidateYouTubeEmbed(form.youtubeEmbedCode)
     : null;
 
   const handleUploadThumbnail = async (file: File | undefined) => {
@@ -153,34 +140,66 @@ export function EpisodeFormModal({
       return;
     }
 
-    const parsedBlogger = validateBloggerPostUrl(form.bloggerPostUrl, customAllowedDomains);
-    if (parsedBlogger.ok === false) {
-      setErrorMsg(parsedBlogger.error);
-      return;
+    const trimmedEmbed = form.youtubeEmbedCode.trim();
+    const keepLegacyBlogger = !trimmedEmbed && Boolean(form.legacyBloggerPostUrl);
+
+    if (!keepLegacyBlogger) {
+      const parsedYt = parseAndValidateYouTubeEmbed(trimmedEmbed);
+      if (parsedYt.ok === false) {
+        setErrorMsg(parsedYt.error);
+        return;
+      }
     }
 
     setSaving(true);
     try {
-      await saveEpisodeAdmin({
-        id: stableId,
-        dramaId: parentDrama.id,
-        dramaTitle: parentDrama.title,
-        dramaPosterUrl: parentDrama.posterUrl,
-        thumbnailUrl: form.thumbnailUrl.trim(),
-        episodeNumber: form.episodeNumber,
-        title: form.title,
-        titleBn: form.titleBn,
-        description: form.description,
-        bloggerPostUrl: parsedBlogger.url,
-        embedUrl: '',
-        embedProvider: parsedBlogger.host,
-        youtubeUrl: '',
-        durationSeconds: form.durationSeconds,
-        isFree: form.isFree,
-        isPublished: form.isPublished,
-        adCampaignId: form.isFree ? '' : form.adCampaignId,
-        customAllowedDomains,
-      });
+      if (keepLegacyBlogger && form.legacyBloggerPostUrl) {
+        await saveEpisodeAdmin({
+          id: stableId,
+          dramaId: parentDrama.id,
+          dramaTitle: parentDrama.title,
+          dramaPosterUrl: parentDrama.posterUrl,
+          thumbnailUrl: form.thumbnailUrl.trim(),
+          episodeNumber: form.episodeNumber,
+          title: form.title,
+          titleBn: form.titleBn,
+          description: form.description,
+          bloggerPostUrl: form.legacyBloggerPostUrl,
+          embedUrl: '',
+          embedProvider: '',
+          youtubeUrl: '',
+          durationSeconds: form.durationSeconds,
+          isFree: form.isFree,
+          isPublished: form.isPublished,
+          adCampaignId: form.isFree ? '' : form.adCampaignId,
+        });
+      } else {
+        const parsedYt = parseAndValidateYouTubeEmbed(trimmedEmbed);
+        if (parsedYt.ok === false) {
+          throw new Error(parsedYt.error);
+        }
+        await saveEpisodeAdmin({
+          id: stableId,
+          dramaId: parentDrama.id,
+          dramaTitle: parentDrama.title,
+          dramaPosterUrl: parentDrama.posterUrl,
+          thumbnailUrl: form.thumbnailUrl.trim(),
+          episodeNumber: form.episodeNumber,
+          title: form.title,
+          titleBn: form.titleBn,
+          description: form.description,
+          bloggerPostUrl: '',
+          embedCode: trimmedEmbed,
+          embedUrl: parsedYt.embedUrl,
+          embedProvider: parsedYt.embedProvider,
+          youtubeUrl: parsedYt.youtubeUrl,
+          durationSeconds: form.durationSeconds,
+          isFree: form.isFree,
+          isPublished: form.isPublished,
+          adCampaignId: form.isFree ? '' : form.adCampaignId,
+        });
+      }
+
       await onSaved(
         form.id
           ? `Episode "${form.title.trim()}" updated and verified in Firestore.`
@@ -295,76 +314,78 @@ export function EpisodeFormModal({
           </label>
         </div>
 
-        {/* Blogger Post URL Input */}
+        {/* YouTube Embed Code Input */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <label htmlFor="episode-blogger-url" className="text-xs text-zinc-300 font-medium">
-              Blogger Post URL *
+            <label htmlFor="episode-youtube-embed" className="text-xs text-zinc-300 font-medium">
+              YouTube Embed Code (&lt;iframe&gt;) {form.legacyBloggerPostUrl ? '(Optional to replace Blogger)' : '*'}
             </label>
             <button
               type="button"
-              onClick={() => setShowDomainHelp((p) => !p)}
+              onClick={() => setShowEmbedHelp((p) => !p)}
               className="text-[11px] text-zinc-400 hover:text-zinc-200 inline-flex items-center gap-1"
             >
               <Info className="w-3.5 h-3.5" />
-              <span>{showDomainHelp ? 'Hide Blogger URL guide' : 'Allowed Blogger URLs'}</span>
+              <span>{showEmbedHelp ? 'Hide YouTube guide' : 'How to get embed code'}</span>
             </button>
           </div>
 
           <div className="relative">
-            <Link2 className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              id="episode-blogger-url"
-              type="url"
-              required
-              maxLength={SCHEMA_LIMITS.URL_MAX}
-              placeholder="https://yourblog.blogspot.com/2026/12/episode-01.html"
-              value={form.bloggerPostUrl}
-              onChange={(e) => setForm({ ...form, bloggerPostUrl: e.target.value })}
-              className="w-full min-h-[42px] pl-9 pr-3 py-2 rounded-xl bg-[#09090B] border border-white/10 text-xs sm:text-sm text-white font-mono-tabular"
+            <Code2 className="w-4 h-4 text-zinc-500 absolute left-3 top-3 pointer-events-none" />
+            <textarea
+              id="episode-youtube-embed"
+              rows={3}
+              required={!form.legacyBloggerPostUrl}
+              maxLength={SCHEMA_LIMITS.EMBED_CODE_MAX}
+              placeholder='<iframe width="560" height="315" src="https://www.youtube.com/embed/VIDEO_ID" title="YouTube video player" allowfullscreen></iframe>'
+              value={form.youtubeEmbedCode}
+              onChange={(e) => setForm({ ...form, youtubeEmbedCode: e.target.value })}
+              className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#09090B] border border-white/10 text-xs text-white font-mono-tabular leading-relaxed"
             />
           </div>
 
-          {form.hasLegacySource && !form.bloggerPostUrl.trim() && (
+          {form.legacyBloggerPostUrl && !form.youtubeEmbedCode.trim() && (
             <p className="text-xs text-zinc-400 bg-zinc-900/80 border border-white/10 rounded-lg px-3 py-2">
-              This episode currently uses an older video source. Paste the Blogger post URL above
-              to switch it to Blogger playback.
+              This episode currently uses an older Blogger link ({form.legacyBloggerPostUrl}). Paste
+              a YouTube embed code above to switch it to YouTube, or leave blank to keep the existing
+              Blogger source.
             </p>
           )}
 
-          {bloggerValidation && (
+          {ytValidation && (
             <div
               className={`text-xs rounded-lg px-3 py-2 border ${
-                bloggerValidation.ok
+                ytValidation.ok
                   ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                   : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
               }`}
             >
-              {bloggerValidation.ok ? (
+              {ytValidation.ok ? (
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span className="truncate">
-                    Valid Blogger post on <strong>{bloggerValidation.host}</strong>
+                    Valid YouTube Embed · Video ID:{' '}
+                    <strong className="font-mono-tabular">{ytValidation.videoId}</strong>
                   </span>
                 </div>
               ) : (
-                <span>{bloggerValidation.error}</span>
+                <span>{ytValidation.error}</span>
               )}
             </div>
           )}
 
-          {showDomainHelp && (
+          {showEmbedHelp && (
             <div className="rounded-xl bg-[#09090B] border border-white/10 p-3 text-[11px] text-zinc-400 space-y-1.5">
               <p className="text-zinc-300 font-medium">
-                Paste the published Blogger post link — no manual iframe embed code needed.
+                YouTube → Share → Embed → Copy HTML এবং এখানে পেস্ট করুন (অথবা সরাসরি YouTube ভিডিও লিংক দিন)।
               </p>
               <p>
-                Accepted domains: any HTTPS <span className="font-mono-tabular">*.blogspot.*</span>{' '}
-                post URL
-                {customAllowedDomains.length > 0
-                  ? ` plus configured custom domains (${customAllowedDomains.join(', ')})`
-                  : ' (or custom Blogger domains listed in BLOGGER_ALLOWED_DOMAINS)'}
-                .
+                Accepted formats: standard YouTube <span className="font-mono-tabular">&lt;iframe&gt;</span>{' '}
+                embed code (<span className="font-mono-tabular">youtube.com/embed/...</span> /{' '}
+                <span className="font-mono-tabular">youtube-nocookie.com/embed/...</span>) or direct{' '}
+                <span className="font-mono-tabular">youtube.com/watch?v=...</span> /{' '}
+                <span className="font-mono-tabular">youtu.be/...</span> URLs. Raw script tags or
+                inline handlers are stripped automatically for safety.
               </p>
             </div>
           )}

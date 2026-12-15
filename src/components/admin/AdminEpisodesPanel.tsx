@@ -20,7 +20,7 @@ import {
   reorderEpisodesAdmin,
   setEpisodePublishedAdmin,
 } from '../../lib/firestoreService';
-import { formatDuration, getBloggerSourceDisplay } from '../../lib/validation';
+import { formatDuration, getEpisodeSourceDisplay } from '../../lib/validation';
 import type { AdCampaign, Drama, Episode } from '../../types/drama';
 import {
   buildEditEpisodeState,
@@ -232,7 +232,7 @@ export function AdminEpisodesPanel({
             </thead>
             <tbody className="divide-y divide-white/10">
               {visibleEpisodes.map((ep, idx) => {
-                const sourceLabel = getBloggerSourceDisplay(ep);
+                const sourceLabel = getEpisodeSourceDisplay(ep);
                 const toggling = publishingId === ep.id;
                 return (
                   <tr key={ep.id} className="hover:bg-white/[0.02]">

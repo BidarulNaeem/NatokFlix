@@ -26,6 +26,8 @@ declare global {
       Player: new (
         elementId: string,
         options: {
+          width?: string | number;
+          height?: string | number;
           videoId: string;
           host?: string;
           playerVars?: Record<string, number | string>;
@@ -47,16 +49,20 @@ declare global {
 
 let ytApiPromise: Promise<void> | null = null;
 
-function ensureYouTubeIframeApi(): Promise<void> {
+function ensureYouTubeIframeApi(): Promise<boolean> {
   if (window.YT && window.YT.Player) {
-    return Promise.resolve();
+    return Promise.resolve(true);
   }
   if (ytApiPromise) {
-    return ytApiPromise;
+    return ytApiPromise.then(() => Boolean(window.YT && window.YT.Player));
   }
-  ytApiPromise = new Promise((resolve) => {
+  ytApiPromise = new Promise<void>((resolve) => {
+    const timer = window.setTimeout(() => {
+      resolve();
+    }, 4000);
     const prevReady = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
+      window.clearTimeout(timer);
       if (prevReady) prevReady();
       resolve();
     };
@@ -67,10 +73,14 @@ function ensureYouTubeIframeApi(): Promise<void> {
       const tag = document.createElement('script');
       tag.src = 'https://www.youtube.com/iframe_api';
       tag.async = true;
+      tag.onerror = () => {
+        window.clearTimeout(timer);
+        resolve();
+      };
       document.head.appendChild(tag);
     }
   });
-  return ytApiPromise;
+  return ytApiPromise.then(() => Boolean(window.YT && window.YT.Player));
 }
 
 function buildSafeVimeoEmbedUrl(rawUrl: string): string {
@@ -106,14 +116,16 @@ export function EpisodeEmbedPlayer({
 
   const [currentSeconds, setCurrentSeconds] = useState(0);
   const [totalSeconds, setTotalSeconds] = useState(episode.durationSeconds || 0);
+  const [ytApiUnavailable, setYtApiUnavailable] = useState(false);
 
-  const bloggerPostUrl = (episode.bloggerPostUrl || '').trim();
+  const directEmbed = resolveEpisodeEmbed(episode);
+  const bloggerPostUrl = directEmbed ? '' : (episode.bloggerPostUrl || '').trim();
   const [bloggerResolving, setBloggerResolving] = useState(false);
   const [bloggerResolution, setBloggerResolution] = useState<BloggerPlayerResolutionDTO | null>(
     null,
   );
 
-  // Resolve Blogger post video cleanly on the server when unlocked
+  // Resolve Blogger post video cleanly on the server only for legacy Blogger episodes
   useEffect(() => {
     if (isLocked || !bloggerPostUrl) {
       setBloggerResolving(false);
@@ -142,13 +154,12 @@ export function EpisodeEmbedPlayer({
     };
   }, [bloggerPostUrl, episode.id, isLocked]);
 
-  // Determine effective embed URL (complete Blogger post iframe or legacy embed fallback)
-  const legacyResolved = !bloggerPostUrl ? resolveEpisodeEmbed(episode) : null;
+  // Determine effective embed URL (direct YouTube/embed source first, or legacy Blogger post iframe)
   const effectiveIframeUrl = bloggerPostUrl
     ? bloggerResolution && bloggerResolution.mode === 'post_iframe'
       ? bloggerResolution.playerUrl || bloggerPostUrl
       : ''
-    : legacyResolved?.embedUrl || '';
+    : directEmbed?.embedUrl || '';
 
   const youtubeVideoId =
     !bloggerPostUrl && effectiveIframeUrl ? extractYouTubeVideoId(effectiveIframeUrl) : null;
@@ -158,9 +169,10 @@ export function EpisodeEmbedPlayer({
   useEffect(() => {
     setCurrentSeconds(0);
     setTotalSeconds(episode.durationSeconds || 0);
+    setYtApiUnavailable(false);
   }, [episode.id, episode.durationSeconds]);
 
-  // YouTube IFrame API (when a Blogger post wraps a YouTube video or legacy episode uses YouTube)
+  // YouTube IFrame API (with automatic direct-iframe fallback if API script is blocked)
   useEffect(() => {
     if (isLocked || !youtubeVideoId) {
       return;
@@ -172,14 +184,20 @@ export function EpisodeEmbedPlayer({
     const savedPos = Number(localStorage.getItem(progressStorageKey) || '0');
     const startSeconds = Number.isFinite(savedPos) && savedPos > 5 ? Math.floor(savedPos) : 0;
 
-    void ensureYouTubeIframeApi().then(() => {
-      if (isCancelled || !window.YT?.Player) return;
+    void ensureYouTubeIframeApi().then((ready) => {
+      if (isCancelled) return;
+      if (!ready || !window.YT?.Player) {
+        setYtApiUnavailable(true);
+        return;
+      }
 
       if (ytPlayerRef.current?.destroy) {
         ytPlayerRef.current.destroy();
       }
 
       ytPlayerRef.current = new window.YT.Player(containerId, {
+        width: '100%',
+        height: '100%',
         videoId: youtubeVideoId,
         host: 'https://www.youtube-nocookie.com',
         playerVars: {
@@ -377,8 +395,19 @@ export function EpisodeEmbedPlayer({
           bloggerPostUrl ? 'aspect-[4/3] sm:aspect-video min-h-[340px]' : 'aspect-video'
         }`}
       >
-        {youtubeVideoId ? (
-          <div id={containerId} className="w-full h-full" />
+        {youtubeVideoId && !ytApiUnavailable ? (
+          <div className="w-full h-full">
+            <div id={containerId} className="w-full h-full" />
+          </div>
+        ) : youtubeVideoId ? (
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${youtubeVideoId}?rel=0&modestbranding=1&playsinline=1`}
+            title={episode.title}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            className="w-full h-full border-0 bg-black"
+          />
         ) : (
           <iframe
             ref={vimeoIframeRef}

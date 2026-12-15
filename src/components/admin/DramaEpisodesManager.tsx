@@ -21,7 +21,7 @@ import {
   reorderEpisodesAdmin,
   setEpisodePublishedAdmin,
 } from '../../lib/firestoreService';
-import { formatDuration, getBloggerSourceDisplay } from '../../lib/validation';
+import { formatDuration, getEpisodeSourceDisplay } from '../../lib/validation';
 import type { AdCampaign, Drama, Episode } from '../../types/drama';
 import {
   buildEditEpisodeState,
@@ -257,13 +257,13 @@ export function DramaEpisodesManager({
             No episodes added to &ldquo;{drama.title}&rdquo; yet.
           </p>
           <p className="text-xs text-zinc-500">
-            Click &ldquo;Add Episode&rdquo; above to add Episode 01 with a Blogger post URL.
+            Click &ldquo;Add Episode&rdquo; above to add Episode 01 with a YouTube embed code.
           </p>
         </div>
       ) : (
         <div className="rounded-2xl bg-[#141418] border border-white/10 overflow-hidden divide-y divide-white/10">
           {dramaEpisodes.map((ep, idx) => {
-            const sourceLabel = getBloggerSourceDisplay(ep);
+            const sourceLabel = getEpisodeSourceDisplay(ep);
             const thumb = ep.thumbnailUrl || ep.dramaPosterUrl || drama.posterUrl;
             const isDragTarget = dragOverId === ep.id && draggedId !== ep.id;
             const toggling = publishingId === ep.id;

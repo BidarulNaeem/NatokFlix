@@ -120,6 +120,8 @@ export function extractYouTubeVideoId(rawUrl: string): string | null {
         candidate = parsed.pathname.split('/')[2] || null;
       } else if (parsed.pathname.startsWith('/shorts/')) {
         candidate = parsed.pathname.split('/')[2] || null;
+      } else if (parsed.pathname.startsWith('/live/')) {
+        candidate = parsed.pathname.split('/')[2] || null;
       }
     }
 
@@ -136,6 +138,86 @@ export function toYouTubeEmbedUrl(rawUrl: string): string | null {
   const id = extractYouTubeVideoId(rawUrl);
   if (!id) return null;
   return `https://www.youtube-nocookie.com/embed/${id}`;
+}
+
+export const YOUTUBE_EMBED_DOMAINS = [
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'youtube-nocookie.com',
+  'www.youtube-nocookie.com',
+  'youtu.be',
+  'www.youtu.be',
+];
+
+export function parseAndValidateYouTubeEmbed(
+  rawInput: string,
+):
+  | {
+      ok: true;
+      videoId: string;
+      embedUrl: string;
+      youtubeUrl: string;
+      embedProvider: 'YouTube';
+    }
+  | { ok: false; error: string } {
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      error: 'YouTube embed code (<iframe>) or YouTube video URL is required.',
+    };
+  }
+  if (trimmed.length > SCHEMA_LIMITS.EMBED_CODE_MAX) {
+    return { ok: false, error: 'Embed code exceeds the 4000-character limit.' };
+  }
+  if (/<script\b|<\/script/i.test(trimmed)) {
+    return { ok: false, error: 'Script tags are not permitted in embed code.' };
+  }
+  if (/\bon[a-z]+\s*=/i.test(trimmed)) {
+    return { ok: false, error: 'Inline event handlers are not permitted in embed code.' };
+  }
+  if (/(javascript|vbscript|data)\s*:/i.test(trimmed)) {
+    return { ok: false, error: 'Unsafe URL schemes are not permitted.' };
+  }
+  if (/\bsrcdoc\s*=/i.test(trimmed)) {
+    return { ok: false, error: 'Inline srcdoc attributes are not permitted.' };
+  }
+
+  let candidateUrl = '';
+  if (trimmed.toLowerCase().startsWith('<iframe')) {
+    const parsedIframe = parseAndValidateIframeEmbed(trimmed, YOUTUBE_EMBED_DOMAINS);
+    if (parsedIframe.ok === false) {
+      return parsedIframe;
+    }
+    candidateUrl = parsedIframe.embedUrl;
+  } else {
+    if (/[<>]/.test(trimmed)) {
+      return {
+        ok: false,
+        error:
+          'Paste a valid YouTube <iframe> embed code (from YouTube Share → Embed) or a direct YouTube video link.',
+      };
+    }
+    candidateUrl = trimmed;
+  }
+
+  const videoId = extractYouTubeVideoId(candidateUrl);
+  if (!videoId) {
+    return {
+      ok: false,
+      error:
+        'Could not find a valid YouTube video ID. Paste YouTube <iframe> embed code (e.g., src="https://www.youtube.com/embed/VIDEO_ID") or a youtube.com / youtu.be link.',
+    };
+  }
+
+  return {
+    ok: true,
+    videoId,
+    embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}`,
+    youtubeUrl: `https://www.youtube.com/watch?v=${videoId}`,
+    embedProvider: 'YouTube',
+  };
 }
 
 function matchesAllowlist(hostname: string, allowlist: string[]): boolean {
@@ -339,12 +421,19 @@ export function validateBloggerPostUrl(
   };
 }
 
-export function getBloggerSourceDisplay(ep: {
+export function getEpisodeSourceDisplay(ep: {
   bloggerPostUrl?: string;
   embedUrl?: string;
   embedProvider?: string;
   youtubeUrl?: string;
 }): string {
+  const embedResolved = resolveEpisodeEmbed(ep);
+  if (embedResolved) {
+    if (extractYouTubeVideoId(embedResolved.embedUrl)) {
+      return 'YouTube';
+    }
+    return embedResolved.embedProvider || 'Embed';
+  }
   const bloggerRaw = (ep.bloggerPostUrl || '').trim();
   if (bloggerRaw) {
     try {
@@ -353,8 +442,16 @@ export function getBloggerSourceDisplay(ep: {
       return 'Blogger';
     }
   }
-  const legacy = resolveEpisodeEmbed(ep);
-  return legacy?.embedProvider || 'Unavailable';
+  return 'Unavailable';
+}
+
+export function getBloggerSourceDisplay(ep: {
+  bloggerPostUrl?: string;
+  embedUrl?: string;
+  embedProvider?: string;
+  youtubeUrl?: string;
+}): string {
+  return getEpisodeSourceDisplay(ep);
 }
 
 export function resolveEpisodeEmbed(ep: {
@@ -425,7 +522,7 @@ export function isVimeoEmbedUrl(url: string): boolean {
 
 export function formatIframeFromEmbedUrl(embedUrl: string): string {
   if (!embedUrl) return '';
-  return `<iframe src="${embedUrl}" title="Episode Player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`;
+  return `<iframe width="560" height="315" src="${embedUrl}" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
 }
 
 export function formatDuration(totalSeconds: number): string {
