@@ -220,6 +220,131 @@ export function parseAndValidateYouTubeEmbed(
   };
 }
 
+export const ODYSEE_EMBED_DOMAINS = ['odysee.com', 'www.odysee.com'];
+
+export function extractOdyseeEmbedUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'https:') {
+    return null;
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host !== 'odysee.com' && host !== 'www.odysee.com') {
+    return null;
+  }
+  if (parsed.username || parsed.password) {
+    return null;
+  }
+
+  const rawPath = parsed.pathname || '/';
+  let decodedPath = rawPath;
+  try {
+    decodedPath = decodeURIComponent(rawPath);
+  } catch {
+    decodedPath = rawPath;
+  }
+
+  // Already an Odysee embed path: /$/embed/...
+  if (decodedPath.startsWith('/$/embed/')) {
+    const rest = decodedPath.slice('/$/embed/'.length).replace(/^\/+/, '');
+    if (!rest) return null;
+    return `https://odysee.com${rawPath}${parsed.search}`;
+  }
+
+  // Reject homepage or non-embed system routes (/$/following, /$/explore, etc.)
+  if (rawPath === '/' || decodedPath.startsWith('/$/')) {
+    return null;
+  }
+
+  const segments = rawPath.split('/').filter(Boolean);
+  if (segments.length === 0) {
+    return null;
+  }
+  // Channel page alone like /@channelName without a video segment is not a video
+  if (segments.length === 1 && segments[0].startsWith('@')) {
+    return null;
+  }
+
+  return `https://odysee.com/$/embed/${segments.join('/')}${parsed.search}`;
+}
+
+export function parseAndValidateOdyseeEmbed(
+  rawInput: string,
+):
+  | {
+      ok: true;
+      embedUrl: string;
+      embedProvider: 'Odysee';
+    }
+  | { ok: false; error: string } {
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      error: 'Odysee embed code (<iframe>) or Odysee video URL is required.',
+    };
+  }
+  if (trimmed.length > SCHEMA_LIMITS.EMBED_CODE_MAX) {
+    return { ok: false, error: 'Embed code exceeds the 4000-character limit.' };
+  }
+  if (/<script\b|<\/script/i.test(trimmed)) {
+    return { ok: false, error: 'Script tags are not permitted in embed code.' };
+  }
+  if (/\bon[a-z]+\s*=/i.test(trimmed)) {
+    return { ok: false, error: 'Inline event handlers are not permitted in embed code.' };
+  }
+  if (/(javascript|vbscript|data)\s*:/i.test(trimmed)) {
+    return { ok: false, error: 'Unsafe URL schemes are not permitted.' };
+  }
+  if (/\bsrcdoc\s*=/i.test(trimmed)) {
+    return { ok: false, error: 'Inline srcdoc attributes are not permitted.' };
+  }
+
+  let candidateUrl = '';
+  if (trimmed.toLowerCase().startsWith('<iframe')) {
+    const parsedIframe = parseAndValidateIframeEmbed(trimmed, ODYSEE_EMBED_DOMAINS);
+    if (parsedIframe.ok === false) {
+      return parsedIframe;
+    }
+    candidateUrl = parsedIframe.embedUrl;
+  } else {
+    if (/[<>]/.test(trimmed)) {
+      return {
+        ok: false,
+        error:
+          'Paste a valid Odysee <iframe> embed code (from Odysee Share → Embed) or a direct Odysee video link.',
+      };
+    }
+    candidateUrl = trimmed;
+  }
+
+  const embedUrl = extractOdyseeEmbedUrl(candidateUrl);
+  if (!embedUrl) {
+    return {
+      ok: false,
+      error:
+        'Could not verify a valid Odysee video embed URL. Paste Odysee <iframe> embed code (src="https://odysee.com/$/embed/...") or a valid Odysee video link.',
+    };
+  }
+  if (embedUrl.length > SCHEMA_LIMITS.URL_MAX) {
+    return { ok: false, error: 'Odysee embed URL exceeds the 1000-character limit.' };
+  }
+
+  return {
+    ok: true,
+    embedUrl,
+    embedProvider: 'Odysee',
+  };
+}
+
 function matchesAllowlist(hostname: string, allowlist: string[]): boolean {
   const host = hostname.toLowerCase();
   return allowlist.some((pattern) => {
@@ -429,6 +554,14 @@ export function getEpisodeSourceDisplay(ep: {
 }): string {
   const embedResolved = resolveEpisodeEmbed(ep);
   if (embedResolved) {
+    try {
+      const host = new URL(embedResolved.embedUrl).hostname.toLowerCase();
+      if (host === 'odysee.com' || host === 'www.odysee.com') {
+        return 'Odysee';
+      }
+    } catch {
+      // ignore URL parse error
+    }
     if (extractYouTubeVideoId(embedResolved.embedUrl)) {
       return 'YouTube';
     }
@@ -522,7 +655,10 @@ export function isVimeoEmbedUrl(url: string): boolean {
 
 export function formatIframeFromEmbedUrl(embedUrl: string): string {
   if (!embedUrl) return '';
-  return `<iframe width="560" height="315" src="${embedUrl}" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
+  if (extractOdyseeEmbedUrl(embedUrl)) {
+    return `<iframe id="odysee-iframe" width="560" height="315" src="${embedUrl}" allowfullscreen></iframe>`;
+  }
+  return `<iframe width="560" height="315" src="${embedUrl}" title="Video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
 }
 
 export function formatDuration(totalSeconds: number): string {

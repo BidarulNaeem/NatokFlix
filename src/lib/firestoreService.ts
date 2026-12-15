@@ -29,6 +29,7 @@ import {
   isSafeExternalHttpUrl,
   isSafeHttpOrAssetUrl,
   isValidId,
+  parseAndValidateOdyseeEmbed,
   parseAndValidateYouTubeEmbed,
   SCHEMA_LIMITS,
   slugify,
@@ -729,18 +730,28 @@ export async function saveEpisodeAdmin(
   let savedYoutubeUrl = '';
 
   if (rawEmbedInput) {
-    const parsedYt = parseAndValidateYouTubeEmbed(rawEmbedInput);
-    if (parsedYt.ok) {
-      savedEmbedUrl = parsedYt.embedUrl;
-      savedEmbedProvider = parsedYt.embedProvider;
-      savedYoutubeUrl = parsedYt.youtubeUrl;
+    const parsedOdysee = parseAndValidateOdyseeEmbed(rawEmbedInput);
+    if (parsedOdysee.ok) {
+      savedEmbedUrl = parsedOdysee.embedUrl;
+      savedEmbedProvider = parsedOdysee.embedProvider;
+      savedYoutubeUrl = '';
       savedBloggerUrl = '';
-    } else if (input.preserveLegacyEmbed && (input.embedUrl || input.youtubeUrl)) {
-      savedEmbedUrl = (input.embedUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX);
-      savedEmbedProvider = (input.embedProvider || '').trim().slice(0, 120);
-      savedYoutubeUrl = (input.youtubeUrl || '').trim().slice(0, SCHEMA_LIMITS.YOUTUBE_URL_MAX);
+    } else if (input.preserveLegacyEmbed) {
+      const parsedYt = parseAndValidateYouTubeEmbed(rawEmbedInput);
+      if (parsedYt.ok) {
+        savedEmbedUrl = parsedYt.embedUrl;
+        savedEmbedProvider = parsedYt.embedProvider;
+        savedYoutubeUrl = parsedYt.youtubeUrl;
+        savedBloggerUrl = '';
+      } else if (input.embedUrl || input.youtubeUrl) {
+        savedEmbedUrl = (input.embedUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX);
+        savedEmbedProvider = (input.embedProvider || '').trim().slice(0, 120);
+        savedYoutubeUrl = (input.youtubeUrl || '').trim().slice(0, SCHEMA_LIMITS.YOUTUBE_URL_MAX);
+      } else {
+        throw new Error(parsedOdysee.error);
+      }
     } else {
-      throw new Error(parsedYt.error);
+      throw new Error(parsedOdysee.error);
     }
   } else if (rawBloggerUrl) {
     const validated = validateBloggerPostUrl(rawBloggerUrl, input.customAllowedDomains || []);
@@ -751,7 +762,7 @@ export async function saveEpisodeAdmin(
     savedEmbedProvider = validated.host;
   } else {
     throw new Error(
-      'YouTube embed code (<iframe>) or YouTube video URL is required.',
+      'Odysee embed code (<iframe>) or Odysee video URL is required.',
     );
   }
 

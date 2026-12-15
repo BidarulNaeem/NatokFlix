@@ -257,7 +257,7 @@ export function DramaEpisodesManager({
             No episodes added to &ldquo;{drama.title}&rdquo; yet.
           </p>
           <p className="text-xs text-zinc-500">
-            Click &ldquo;Add Episode&rdquo; above to add Episode 01 with a YouTube embed code.
+            Click &ldquo;Add Episode&rdquo; above to add Episode 01 with an Odysee embed code.
           </p>
         </div>
       ) : (

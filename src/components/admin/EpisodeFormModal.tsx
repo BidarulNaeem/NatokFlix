@@ -7,10 +7,11 @@ import {
   uploadImageToStorage,
 } from '../../lib/firestoreService';
 import {
+  extractOdyseeEmbedUrl,
   formatIframeFromEmbedUrl,
   isSafeExternalHttpUrl,
   isSafeHttpOrAssetUrl,
-  parseAndValidateYouTubeEmbed,
+  parseAndValidateOdyseeEmbed,
   resolveEpisodeEmbed,
   SCHEMA_LIMITS,
 } from '../../lib/validation';
@@ -24,8 +25,11 @@ export interface EpisodeFormState {
   titleBn: string;
   description: string;
   thumbnailUrl: string;
-  youtubeEmbedCode: string;
+  odyseeEmbedCode: string;
   legacyBloggerPostUrl?: string;
+  legacyEmbedUrl?: string;
+  legacyEmbedProvider?: string;
+  legacyYoutubeUrl?: string;
   durationSeconds: number;
   isFree: boolean;
   isPublished: boolean;
@@ -45,8 +49,11 @@ export function buildNewEpisodeState(
     titleBn: '',
     description: '',
     thumbnailUrl: '',
-    youtubeEmbedCode: '',
+    odyseeEmbedCode: '',
     legacyBloggerPostUrl: '',
+    legacyEmbedUrl: '',
+    legacyEmbedProvider: '',
+    legacyYoutubeUrl: '',
     durationSeconds: 600,
     isFree: nextEpisodeNumber === 1,
     isPublished: true,
@@ -57,9 +64,8 @@ export function buildNewEpisodeState(
 
 export function buildEditEpisodeState(ep: Episode): EpisodeFormState {
   const resolved = resolveEpisodeEmbed(ep);
-  const initialEmbedCode = resolved
-    ? formatIframeFromEmbedUrl(resolved.embedUrl)
-    : (ep.embedUrl || ep.youtubeUrl || '').trim();
+  const isOdysee = Boolean(resolved && extractOdyseeEmbedUrl(resolved.embedUrl));
+  const initialOdyseeCode = isOdysee && resolved ? formatIframeFromEmbedUrl(resolved.embedUrl) : '';
 
   return {
     id: ep.id,
@@ -69,8 +75,11 @@ export function buildEditEpisodeState(ep: Episode): EpisodeFormState {
     titleBn: ep.titleBn || '',
     description: ep.description || '',
     thumbnailUrl: ep.thumbnailUrl || '',
-    youtubeEmbedCode: initialEmbedCode,
-    legacyBloggerPostUrl: !initialEmbedCode ? (ep.bloggerPostUrl || '').trim() : '',
+    odyseeEmbedCode: initialOdyseeCode,
+    legacyBloggerPostUrl: !isOdysee ? (ep.bloggerPostUrl || '').trim() : '',
+    legacyEmbedUrl: !isOdysee ? (ep.embedUrl || '').trim() : '',
+    legacyEmbedProvider: !isOdysee ? (ep.embedProvider || '').trim() : '',
+    legacyYoutubeUrl: !isOdysee ? (ep.youtubeUrl || '').trim() : '',
     durationSeconds: ep.durationSeconds,
     isFree: ep.isFree,
     isPublished: ep.isPublished,
@@ -102,9 +111,12 @@ export function EpisodeFormModal({
   const [showEmbedHelp, setShowEmbedHelp] = useState(false);
 
   const parentDrama = dramas.find((d) => d.id === form.dramaId);
-  const ytValidation = form.youtubeEmbedCode.trim()
-    ? parseAndValidateYouTubeEmbed(form.youtubeEmbedCode)
+  const odyseeValidation = form.odyseeEmbedCode.trim()
+    ? parseAndValidateOdyseeEmbed(form.odyseeEmbedCode)
     : null;
+  const hasLegacySource = Boolean(
+    form.legacyBloggerPostUrl || form.legacyEmbedUrl || form.legacyYoutubeUrl,
+  );
 
   const handleUploadThumbnail = async (file: File | undefined) => {
     if (!file) return;
@@ -144,13 +156,13 @@ export function EpisodeFormModal({
       return;
     }
 
-    const trimmedEmbed = form.youtubeEmbedCode.trim();
-    const keepLegacyBlogger = !trimmedEmbed && Boolean(form.legacyBloggerPostUrl);
+    const trimmedEmbed = form.odyseeEmbedCode.trim();
+    const keepLegacySource = !trimmedEmbed && hasLegacySource;
 
-    if (!keepLegacyBlogger) {
-      const parsedYt = parseAndValidateYouTubeEmbed(trimmedEmbed);
-      if (parsedYt.ok === false) {
-        setErrorMsg(parsedYt.error);
+    if (!keepLegacySource) {
+      const parsedOdysee = parseAndValidateOdyseeEmbed(trimmedEmbed);
+      if (parsedOdysee.ok === false) {
+        setErrorMsg(parsedOdysee.error);
         return;
       }
     }
@@ -169,7 +181,7 @@ export function EpisodeFormModal({
 
     setSaving(true);
     try {
-      if (keepLegacyBlogger && form.legacyBloggerPostUrl) {
+      if (keepLegacySource) {
         await saveEpisodeAdmin({
           id: stableId,
           dramaId: parentDrama.id,
@@ -180,10 +192,11 @@ export function EpisodeFormModal({
           title: form.title,
           titleBn: form.titleBn,
           description: form.description,
-          bloggerPostUrl: form.legacyBloggerPostUrl,
-          embedUrl: '',
-          embedProvider: '',
-          youtubeUrl: '',
+          bloggerPostUrl: form.legacyBloggerPostUrl || '',
+          embedUrl: form.legacyEmbedUrl || '',
+          embedProvider: form.legacyEmbedProvider || '',
+          youtubeUrl: form.legacyYoutubeUrl || '',
+          preserveLegacyEmbed: Boolean(form.legacyEmbedUrl || form.legacyYoutubeUrl),
           durationSeconds: form.durationSeconds,
           isFree: form.isFree,
           isPublished: form.isPublished,
@@ -191,9 +204,9 @@ export function EpisodeFormModal({
           adCampaignId: form.isFree ? '' : form.adCampaignId,
         });
       } else {
-        const parsedYt = parseAndValidateYouTubeEmbed(trimmedEmbed);
-        if (parsedYt.ok === false) {
-          throw new Error(parsedYt.error);
+        const parsedOdysee = parseAndValidateOdyseeEmbed(trimmedEmbed);
+        if (parsedOdysee.ok === false) {
+          throw new Error(parsedOdysee.error);
         }
         await saveEpisodeAdmin({
           id: stableId,
@@ -207,9 +220,9 @@ export function EpisodeFormModal({
           description: form.description,
           bloggerPostUrl: '',
           embedCode: trimmedEmbed,
-          embedUrl: parsedYt.embedUrl,
-          embedProvider: parsedYt.embedProvider,
-          youtubeUrl: parsedYt.youtubeUrl,
+          embedUrl: parsedOdysee.embedUrl,
+          embedProvider: parsedOdysee.embedProvider,
+          youtubeUrl: '',
           durationSeconds: form.durationSeconds,
           isFree: form.isFree,
           isPublished: form.isPublished,
@@ -332,11 +345,11 @@ export function EpisodeFormModal({
           </label>
         </div>
 
-        {/* YouTube Embed Code Input */}
+        {/* Odysee Embed Code Input */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <label htmlFor="episode-youtube-embed" className="text-xs text-zinc-300 font-medium">
-              YouTube Embed Code (&lt;iframe&gt;) {form.legacyBloggerPostUrl ? '(Optional to replace Blogger)' : '*'}
+            <label htmlFor="episode-odysee-embed" className="text-xs text-zinc-300 font-medium">
+              Odysee Embed Code (&lt;iframe&gt;) {hasLegacySource ? '(Optional to replace old source)' : '*'}
             </label>
             <button
               type="button"
@@ -344,50 +357,47 @@ export function EpisodeFormModal({
               className="text-[11px] text-zinc-400 hover:text-zinc-200 inline-flex items-center gap-1"
             >
               <Info className="w-3.5 h-3.5" />
-              <span>{showEmbedHelp ? 'Hide YouTube guide' : 'How to get embed code'}</span>
+              <span>{showEmbedHelp ? 'Hide Odysee guide' : 'How to get Odysee embed code'}</span>
             </button>
           </div>
 
           <div className="relative">
             <Code2 className="w-4 h-4 text-zinc-500 absolute left-3 top-3 pointer-events-none" />
             <textarea
-              id="episode-youtube-embed"
+              id="episode-odysee-embed"
               rows={3}
-              required={!form.legacyBloggerPostUrl}
+              required={!hasLegacySource}
               maxLength={SCHEMA_LIMITS.EMBED_CODE_MAX}
-              placeholder='<iframe width="560" height="315" src="https://www.youtube.com/embed/VIDEO_ID" title="YouTube video player" allowfullscreen></iframe>'
-              value={form.youtubeEmbedCode}
-              onChange={(e) => setForm({ ...form, youtubeEmbedCode: e.target.value })}
+              placeholder='<iframe id="odysee-iframe" width="560" height="315" src="https://odysee.com/$/embed/..." allowfullscreen></iframe>'
+              value={form.odyseeEmbedCode}
+              onChange={(e) => setForm({ ...form, odyseeEmbedCode: e.target.value })}
               className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#09090B] border border-white/10 text-xs text-white font-mono-tabular leading-relaxed"
             />
           </div>
 
-          {form.legacyBloggerPostUrl && !form.youtubeEmbedCode.trim() && (
+          {hasLegacySource && !form.odyseeEmbedCode.trim() && (
             <p className="text-xs text-zinc-400 bg-zinc-900/80 border border-white/10 rounded-lg px-3 py-2">
-              This episode currently uses an older Blogger link ({form.legacyBloggerPostUrl}). Paste
-              a YouTube embed code above to switch it to YouTube, or leave blank to keep the existing
-              Blogger source.
+              এই এপিসোডে আগে থেকেই একটি ভিডিও সোর্স ({form.legacyEmbedProvider || 'YouTube/Blogger'}) সেভ করা আছে। Odysee-তে পরিবর্তন করতে চাইলে উপরে Odysee এমবেড কোড পেস্ট করুন, অথবা পুরোনো সোর্স রাখতে খালি রাখুন।
             </p>
           )}
 
-          {ytValidation && (
+          {odyseeValidation && (
             <div
               className={`text-xs rounded-lg px-3 py-2 border ${
-                ytValidation.ok
+                odyseeValidation.ok
                   ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                   : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
               }`}
             >
-              {ytValidation.ok ? (
+              {odyseeValidation.ok ? (
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span className="truncate">
-                    Valid YouTube Embed · Video ID:{' '}
-                    <strong className="font-mono-tabular">{ytValidation.videoId}</strong>
+                    Valid Odysee Embed Ready (<span className="font-mono-tabular">odysee.com</span>)
                   </span>
                 </div>
               ) : (
-                <span>{ytValidation.error}</span>
+                <span>{odyseeValidation.error}</span>
               )}
             </div>
           )}
@@ -395,15 +405,13 @@ export function EpisodeFormModal({
           {showEmbedHelp && (
             <div className="rounded-xl bg-[#09090B] border border-white/10 p-3 text-[11px] text-zinc-400 space-y-1.5">
               <p className="text-zinc-300 font-medium">
-                YouTube → Share → Embed → Copy HTML এবং এখানে পেস্ট করুন (অথবা সরাসরি YouTube ভিডিও লিংক দিন)।
+                Odysee ভিডিওর নিচে Share → Embed → Copy কোডটি এখানে পেস্ট করুন (অথবা সরাসরি Odysee ভিডিও লিংক দিন)।
               </p>
               <p>
-                Accepted formats: standard YouTube <span className="font-mono-tabular">&lt;iframe&gt;</span>{' '}
-                embed code (<span className="font-mono-tabular">youtube.com/embed/...</span> /{' '}
-                <span className="font-mono-tabular">youtube-nocookie.com/embed/...</span>) or direct{' '}
-                <span className="font-mono-tabular">youtube.com/watch?v=...</span> /{' '}
-                <span className="font-mono-tabular">youtu.be/...</span> URLs. Raw script tags or
-                inline handlers are stripped automatically for safety.
+                Accepted formats: Odysee <span className="font-mono-tabular">&lt;iframe&gt;</span>{' '}
+                embed code (<span className="font-mono-tabular">https://odysee.com/$/embed/...</span>)
+                or a direct <span className="font-mono-tabular">https://odysee.com/...</span> video
+                URL. Script tags and unsafe attributes are blocked automatically.
               </p>
             </div>
           )}
@@ -492,7 +500,9 @@ export function EpisodeFormModal({
             <label className="block space-y-1.5 text-xs text-zinc-200">
               <span className="font-medium flex items-center gap-1.5 text-amber-300">
                 <Link2 className="w-3.5 h-3.5" />
-                <span>Adsterra Direct Link URL {form.adCampaignId ? '(Optional if Campaign Selected)' : '*'}</span>
+                <span>
+                  Adsterra Direct Link URL {form.adCampaignId ? '(Optional if Campaign Selected)' : '*'}
+                </span>
               </span>
               <input
                 type="url"
@@ -504,7 +514,7 @@ export function EpisodeFormModal({
                 className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#141418] border border-white/10 text-xs sm:text-sm text-white font-mono-tabular"
               />
               <span className="block text-[11px] text-zinc-400">
-                দর্শক এই লক করা এপিসোডে ক্লিক করলে প্রথমে এই Adsterra ডিরেক্ট লিংকে যাবে, তারপর এপিসোডটি আনলক হয়ে প্লে হবে।
+                দর্শক এই লক করা এপিসোডে ক্লিক করলে সাইটের ভেতরে ৩০ সেকেন্ডের জন্য এই Adsterra লিংক খুলবে, তারপর এপিসোড আনলক হবে।
               </span>
             </label>
 
