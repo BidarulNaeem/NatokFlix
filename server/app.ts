@@ -396,7 +396,7 @@ export function createApiApp(): express.Express {
 
   app.post('/api/ads/direct-complete', verifyOptionalAuth, (req: AuthenticatedRequest, res) => {
     const body = (req.body || {}) as Record<string, unknown>;
-    const { visitToken, dramaId, episodeId, viewerSessionKey } = body;
+    const { visitToken, dramaId, episodeId, viewerSessionKey, captchaAnswer } = body;
 
     if (typeof visitToken !== 'string' || !isValidId(dramaId) || !isValidId(episodeId)) {
       res.status(400).json({ error: 'Invalid visitToken, dramaId, or episodeId.' });
@@ -404,12 +404,13 @@ export function createApiApp(): express.Express {
     }
 
     const viewerKey = resolveViewerKey(req, viewerSessionKey);
-    const result = completeDirectAdVisit(visitToken, dramaId, episodeId, viewerKey);
+    const result = completeDirectAdVisit(visitToken, dramaId, episodeId, viewerKey, captchaAnswer);
 
     if (!result.ok || !result.tokenJti) {
       res.status(result.statusCode).json({
         error: result.error || 'Ad visit verification failed.',
         remainingMs: result.remainingMs,
+        captchaInvalid: result.captchaInvalid,
       });
       return;
     }

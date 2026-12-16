@@ -311,6 +311,8 @@ export interface DirectVisitTokenClaims {
   dramaId: string;
   episodeId: string;
   viewerKey: string;
+  captchaA: number;
+  captchaB: number;
   iat: number;
   exp: number;
 }
@@ -322,15 +324,24 @@ export function createDirectAdVisitToken(input: {
   dramaId: string;
   episodeId: string;
   viewerKey: string;
-}): { visitToken: string; minWaitSeconds: number; expiresAt: number } {
+}): {
+  visitToken: string;
+  minWaitSeconds: number;
+  expiresAt: number;
+  captcha: { a: number; b: number };
+} {
   cleanupExpiredState();
   const now = Date.now();
+  const captchaA = crypto.randomInt(2, 20);
+  const captchaB = crypto.randomInt(2, 20);
   const claims: DirectVisitTokenClaims = {
     kind: 'direct_visit',
     jti: crypto.randomBytes(16).toString('hex'),
     dramaId: input.dramaId,
     episodeId: input.episodeId,
     viewerKey: input.viewerKey,
+    captchaA,
+    captchaB,
     iat: now,
     exp: now + DIRECT_VISIT_TTL_MS,
   };
@@ -340,6 +351,7 @@ export function createDirectAdVisitToken(input: {
     visitToken: `${encoded}.${sig}`,
     minWaitSeconds: 15,
     expiresAt: claims.exp,
+    captcha: { a: captchaA, b: captchaB },
   };
 }
 
@@ -348,11 +360,13 @@ export function completeDirectAdVisit(
   dramaId: string,
   episodeId: string,
   viewerKey: string,
+  captchaAnswer?: unknown,
 ): {
   ok: boolean;
   statusCode: number;
   error?: string;
   remainingMs?: number;
+  captchaInvalid?: boolean;
   tokenJti?: string;
 } {
   cleanupExpiredState();
@@ -397,7 +411,26 @@ export function completeDirectAdVisit(
       ok: false,
       statusCode: 425,
       remainingMs: DIRECT_VISIT_MIN_WAIT_MS - elapsed,
-      error: 'Please view the sponsored ad page for a few seconds before unlocking.',
+      error: 'Please view the sponsored ad page for the full 15 seconds before solving the captcha.',
+    };
+  }
+
+  const parsedAnswer =
+    typeof captchaAnswer === 'number'
+      ? captchaAnswer
+      : typeof captchaAnswer === 'string' && captchaAnswer.trim() !== ''
+        ? Number(captchaAnswer.trim())
+        : NaN;
+
+  if (
+    !Number.isInteger(parsedAnswer) ||
+    parsedAnswer !== claims.captchaA + claims.captchaB
+  ) {
+    return {
+      ok: false,
+      statusCode: 400,
+      captchaInvalid: true,
+      error: 'Incorrect sum answer. Please solve the addition captcha correctly.',
     };
   }
 

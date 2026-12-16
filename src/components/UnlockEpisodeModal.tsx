@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Bell,
+  Calculator,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -30,6 +31,50 @@ function getDocumentPipApi(): DocumentPictureInPictureApi | null {
     return candidate;
   }
   return null;
+}
+
+function showSafeBrowserNotification(
+  title: string,
+  body: string,
+  options: { tag: string; silent?: boolean; onClick?: () => void },
+): void {
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+  if (Notification.permission !== 'granted') return;
+
+  try {
+    const notif = new Notification(title, {
+      body,
+      tag: options.tag,
+      silent: Boolean(options.silent),
+      requireInteraction: !options.silent,
+    });
+    if (options.onClick) {
+      const cb = options.onClick;
+      notif.onclick = () => {
+        cb();
+        notif.close();
+      };
+    }
+    return;
+  } catch {
+    // Fallback for Android Chrome / mobile browsers requiring ServiceWorkerRegistration.showNotification
+  }
+
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    void navigator.serviceWorker
+      .getRegistration()
+      .then((reg) => {
+        if (!reg) return;
+        return reg.showNotification(title, {
+          body,
+          tag: options.tag,
+          silent: Boolean(options.silent),
+        });
+      })
+      .catch(() => {
+        // Ignore if no service worker registration is active
+      });
+  }
 }
 
 function playCompletionChime(): void {
@@ -73,6 +118,10 @@ interface DirectVisitState {
   visitToken: string;
   minWaitSeconds: number;
   expiresAt: number;
+  captcha: {
+    a: number;
+    b: number;
+  };
 }
 
 const REQUIRED_AD_WAIT_SECONDS = 15;
@@ -94,18 +143,24 @@ export function UnlockEpisodeModal({
   const [directVisit, setDirectVisit] = useState<DirectVisitState | null>(null);
   const [creatingSession, setCreatingSession] = useState(false);
 
-  // Direct-link 30s visit & popup countdown state (NO iframe — opens exact URL directly)
+  // Step 1: Mandatory 1-click browser countdown permission before Ad button
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
+  );
+  const [browserTimerConfirmed, setBrowserTimerConfirmed] = useState(false);
+  const [requestingPermission, setRequestingPermission] = useState(false);
+
+  // Step 2 & 3: Direct-link 15s browser countdown -> Sum Captcha
   const [directVisitPhase, setDirectVisitPhase] = useState<'idle' | 'counting' | 'completed'>('idle');
   const [adLaunchedS2S, setAdLaunchedS2S] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState(REQUIRED_AD_WAIT_SECONDS);
   const [isCurrentlyOnAdTab, setIsCurrentlyOnAdTab] = useState(false);
+  const [captchaInput, setCaptchaInput] = useState('');
+  const [captchaError, setCaptchaError] = useState<string | null>(null);
   const [verifyingDirect, setVerifyingDirect] = useState(false);
   const [earlyClosedWarning, setEarlyClosedWarning] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [unlockSucceeded, setUnlockSucceeded] = useState(false);
-  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
-    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
-  );
   const [pipActive, setPipActive] = useState(false);
 
   const clickedAtRef = useRef<number>(0);
@@ -115,6 +170,8 @@ export function UnlockEpisodeModal({
   const directVisitPromiseRef = useRef<Promise<DirectVisitState | null> | null>(null);
   const pipWindowRef = useRef<Window | null>(null);
   const completionAlertFiredRef = useRef<boolean>(false);
+  const lastNotifiedSecRef = useRef<number>(-1);
+  const captchaInputRef = useRef<HTMLInputElement | null>(null);
 
   const epTitle = language === 'bn' && episode.titleBn ? episode.titleBn : episode.title;
 
@@ -131,6 +188,10 @@ export function UnlockEpisodeModal({
   const prefersDirectVisit =
     Boolean(safeEpisodeDirectLink) ||
     (Boolean(safeCampaignUrl) && session?.verificationMode === 'provider_unconfigured');
+
+  const countdownPermissionReady =
+    notifPermission === 'granted' ||
+    ((notifPermission === 'unsupported' || notifPermission === 'denied') && browserTimerConfirmed);
 
   // Initialize S2S campaign session only when no direct episode link is configured
   useEffect(() => {
@@ -202,6 +263,7 @@ export function UnlockEpisodeModal({
     awaySinceRef.current = null;
     accumulatedAwayMsRef.current = 0;
     completionAlertFiredRef.current = false;
+    lastNotifiedSecRef.current = -1;
     setIsCurrentlyOnAdTab(false);
     closePipWindow();
   }, [closePipWindow]);
@@ -212,6 +274,8 @@ export function UnlockEpisodeModal({
     directVisitPromiseRef.current = null;
     setDirectVisitPhase('idle');
     setRemainingSeconds(REQUIRED_AD_WAIT_SECONDS);
+    setCaptchaInput('');
+    setCaptchaError(null);
     setEarlyClosedWarning(
       language === 'bn'
         ? 'সতর্কবার্তা: ১৫ সেকেন্ড পূর্ণ হওয়ার আগেই আপনি বিজ্ঞাপনের পেজ থেকে ফিরে এসেছেন বা কেটে দিয়েছেন! ভিডিও আনলক হয়নি। আনলক করতে পুনরায় বিজ্ঞাপনে গিয়ে পুরো ১৫ সেকেন্ড সেখানে অবস্থান করুন।'
@@ -221,13 +285,39 @@ export function UnlockEpisodeModal({
     );
   }, [language, resetAttemptTracking]);
 
-  const handleEnableNotifications = useCallback(async () => {
-    if (typeof window === 'undefined' || !('Notification' in window)) return;
+  // 1-Click mandatory browser countdown permission handler
+  const handleGrantCountdownPermission = useCallback(async () => {
+    setErrorMsg(null);
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      setNotifPermission('unsupported');
+      setBrowserTimerConfirmed(true);
+      return;
+    }
+
+    if (Notification.permission === 'granted') {
+      setNotifPermission('granted');
+      setBrowserTimerConfirmed(true);
+      return;
+    }
+
+    if (Notification.permission === 'denied') {
+      setNotifPermission('denied');
+      return;
+    }
+
+    setRequestingPermission(true);
     try {
       const result = await Notification.requestPermission();
       setNotifPermission(result);
+      if (result === 'granted') {
+        setBrowserTimerConfirmed(true);
+      }
     } catch {
-      // Ignore permission rejection
+      // Fallback for webviews where requestPermission throws
+      setNotifPermission('unsupported');
+      setBrowserTimerConfirmed(true);
+    } finally {
+      setRequestingPermission(false);
     }
   }, []);
 
@@ -273,10 +363,10 @@ export function UnlockEpisodeModal({
       msg.textContent =
         phase === 'completed'
           ? language === 'bn'
-            ? '১৫ সেকেন্ড শেষ! এখন NatokFlix ট্যাবে গিয়ে "কন্টিনিউ" ক্লিক করুন।'
+            ? '১৫ সেকেন্ড শেষ! এখন NatokFlix-এ ফিরে যোগফল ক্যাপচা পূরণ করুন।'
             : language === 'hi'
-              ? '15 सेकंड पूरे हो गए! अब NatokFlix पर लौटकर "जारी रखें" पर क्लिक करें।'
-              : '15 seconds complete! Return to NatokFlix and click Continue.'
+              ? '15 सेकंड पूरे! अब NatokFlix पर लौटकर जोड़ कैप्चा भरें।'
+              : '15s complete! Return to NatokFlix to solve the sum captcha.'
           : language === 'bn'
             ? `বিজ্ঞাপন দেখুন: আর ${secsLeft} সেকেন্ড বাকি...`
             : language === 'hi'
@@ -305,10 +395,10 @@ export function UnlockEpisodeModal({
           'w-full py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer';
         btn.textContent =
           language === 'bn'
-            ? 'NatokFlix-এ ফিরে যান'
+            ? 'ক্যাপচা পূরণ করতে ফিরে যান'
             : language === 'hi'
-              ? 'NatokFlix पर लौटें'
-              : 'Return to NatokFlix';
+              ? 'कैप्चा भरने के लिए लौटें'
+              : 'Return to Solve Captcha';
         btn.onclick = () => {
           try {
             window.focus();
@@ -324,92 +414,103 @@ export function UnlockEpisodeModal({
   );
 
   // Triggered natively on <a target="_blank"> click so the exact direct link opens as a real page
-  const handleStartDirectAdVisit = useCallback(() => {
-    if (!destinationUrl) return;
-    setErrorMsg(null);
-    setEarlyClosedWarning(null);
-    setVerifyingDirect(false);
-    setDirectVisit(null);
-    closePipWindow();
-
-    clickedAtRef.current = Date.now();
-    wentToAdTabRef.current = false;
-    awaySinceRef.current = null;
-    accumulatedAwayMsRef.current = 0;
-    completionAlertFiredRef.current = false;
-    setIsCurrentlyOnAdTab(false);
-    setRemainingSeconds(REQUIRED_AD_WAIT_SECONDS);
-    setDirectVisitPhase('counting');
-
-    // Open floating Always-On-Top Countdown Widget (Chrome/Edge Desktop Document PiP) synchronously on user click
-    const pipApi = getDocumentPipApi();
-    if (pipApi) {
-      void pipApi
-        .requestWindow({ width: 320, height: 158 })
-        .then((pipWin) => {
-          document.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => {
-            try {
-              pipWin.document.head.appendChild(node.cloneNode(true));
-            } catch {
-              // Skip cross-origin stylesheet clone errors if any
-            }
-          });
-          pipWindowRef.current = pipWin;
-          setPipActive(true);
-          renderPipContent(pipWin, 'counting', REQUIRED_AD_WAIT_SECONDS);
-          pipWin.addEventListener('pagehide', () => {
-            if (pipWindowRef.current === pipWin) {
-              pipWindowRef.current = null;
-              setPipActive(false);
-            }
-          });
-        })
-        .catch(() => {
-          // Unsupported or blocked PiP falls back cleanly to tab title + notifications
-        });
-    }
-
-    const tokenPromise = (async (): Promise<DirectVisitState | null> => {
-      try {
-        const token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
-        const res = await fetch('/api/ads/direct-start', {
-          method: 'POST',
-          keepalive: true,
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({
-            dramaId: episode.dramaId,
-            episodeId: episode.id,
-            destinationUrl,
-            viewerSessionKey,
-          }),
-        });
-        const data = (await res.json()) as DirectVisitState & { error?: string };
-        if (!res.ok || !data.visitToken) {
-          throw new Error(data.error || 'Could not initialize ad timer.');
-        }
-        setDirectVisit(data);
-        return data;
-      } catch (err) {
-        setDirectVisitPhase('idle');
-        resetAttemptTracking();
-        setErrorMsg(err instanceof Error ? err.message : 'Unable to start ad countdown.');
-        return null;
+  const handleStartDirectAdVisit = useCallback(
+    (e: React.MouseEvent<HTMLAnchorElement>) => {
+      if (!destinationUrl || !countdownPermissionReady) {
+        e.preventDefault();
+        return;
       }
-    })();
 
-    directVisitPromiseRef.current = tokenPromise;
-  }, [
-    closePipWindow,
-    destinationUrl,
-    episode.dramaId,
-    episode.id,
-    renderPipContent,
-    resetAttemptTracking,
-    viewerSessionKey,
-  ]);
+      setErrorMsg(null);
+      setEarlyClosedWarning(null);
+      setVerifyingDirect(false);
+      setDirectVisit(null);
+      setCaptchaInput('');
+      setCaptchaError(null);
+      closePipWindow();
+
+      clickedAtRef.current = Date.now();
+      wentToAdTabRef.current = false;
+      awaySinceRef.current = null;
+      accumulatedAwayMsRef.current = 0;
+      completionAlertFiredRef.current = false;
+      lastNotifiedSecRef.current = -1;
+      setIsCurrentlyOnAdTab(false);
+      setRemainingSeconds(REQUIRED_AD_WAIT_SECONDS);
+      setDirectVisitPhase('counting');
+
+      // Open floating Always-On-Top Countdown Widget (Chrome/Edge Desktop Document PiP) synchronously on user click
+      const pipApi = getDocumentPipApi();
+      if (pipApi) {
+        void pipApi
+          .requestWindow({ width: 320, height: 162 })
+          .then((pipWin) => {
+            document.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => {
+              try {
+                pipWin.document.head.appendChild(node.cloneNode(true));
+              } catch {
+                // Skip cross-origin stylesheet clone errors if any
+              }
+            });
+            pipWindowRef.current = pipWin;
+            setPipActive(true);
+            renderPipContent(pipWin, 'counting', REQUIRED_AD_WAIT_SECONDS);
+            pipWin.addEventListener('pagehide', () => {
+              if (pipWindowRef.current === pipWin) {
+                pipWindowRef.current = null;
+                setPipActive(false);
+              }
+            });
+          })
+          .catch(() => {
+            // Unsupported or blocked PiP falls back cleanly to browser notifications + tab title
+          });
+      }
+
+      const tokenPromise = (async (): Promise<DirectVisitState | null> => {
+        try {
+          const token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+          const res = await fetch('/api/ads/direct-start', {
+            method: 'POST',
+            keepalive: true,
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              dramaId: episode.dramaId,
+              episodeId: episode.id,
+              destinationUrl,
+              viewerSessionKey,
+            }),
+          });
+          const data = (await res.json()) as DirectVisitState & { error?: string };
+          if (!res.ok || !data.visitToken || !data.captcha) {
+            throw new Error(data.error || 'Could not initialize ad timer.');
+          }
+          setDirectVisit(data);
+          return data;
+        } catch (err) {
+          setDirectVisitPhase('idle');
+          resetAttemptTracking();
+          setErrorMsg(err instanceof Error ? err.message : 'Unable to start ad countdown.');
+          return null;
+        }
+      })();
+
+      directVisitPromiseRef.current = tokenPromise;
+    },
+    [
+      closePipWindow,
+      countdownPermissionReady,
+      destinationUrl,
+      episode.dramaId,
+      episode.id,
+      renderPipContent,
+      resetAttemptTracking,
+      viewerSessionKey,
+    ],
+  );
 
   // Track time actually spent away on the opened Adsterra page (visibility + focus)
   useEffect(() => {
@@ -446,7 +547,7 @@ export function UnlockEpisodeModal({
         return;
       }
 
-      // If user returned to NatokFlix after visiting the ad tab briefly (< 30s), fail immediately
+      // If user returned to NatokFlix after visiting the ad tab briefly (< 15s), fail immediately
       if (
         isFocusReturnEvent &&
         !awayNow &&
@@ -486,11 +587,37 @@ export function UnlockEpisodeModal({
     };
   }, [directVisitPhase, failVisitEarly]);
 
-  // Sync floating Picture-in-Picture window & trigger completion alert (Notification + Chime + Vibrate)
+  // Sync floating PiP window, live browser notification countdown, and completion alert
   useEffect(() => {
     const pipWin = pipWindowRef.current;
     if (pipWin && !pipWin.closed && (directVisitPhase === 'counting' || directVisitPhase === 'completed')) {
       renderPipContent(pipWin, directVisitPhase, remainingSeconds);
+    }
+
+    // Live browser countdown notification while user is on the Ad tab
+    if (
+      directVisitPhase === 'counting' &&
+      isCurrentlyOnAdTab &&
+      remainingSeconds > 0 &&
+      lastNotifiedSecRef.current !== remainingSeconds
+    ) {
+      lastNotifiedSecRef.current = remainingSeconds;
+      showSafeBrowserNotification(
+        language === 'bn'
+          ? `⏳ বিজ্ঞাপন চলছে: ${remainingSeconds} সেকেন্ড বাকি`
+          : language === 'hi'
+            ? `⏳ विज्ञापन चल रहा है: ${remainingSeconds} सेकंड बाकी`
+            : `⏳ Ad Countdown: ${remainingSeconds}s remaining`,
+        language === 'bn'
+          ? 'ক্যাপচা পেতে বিজ্ঞাপনের পেজেই অবস্থান করুন...'
+          : language === 'hi'
+            ? 'कैप्चा पाने के लिए विज्ञापन पेज पर बने रहें...'
+            : 'Stay on the ad page until countdown finishes...',
+        {
+          tag: `natokflix-ad-countdown-${episode.id}`,
+          silent: true,
+        },
+      );
     }
 
     if (directVisitPhase === 'completed' && !completionAlertFiredRef.current) {
@@ -503,39 +630,43 @@ export function UnlockEpisodeModal({
           // Ignore vibrate restrictions
         }
       }
-      if (
-        typeof window !== 'undefined' &&
-        'Notification' in window &&
-        Notification.permission === 'granted' &&
-        (document.hidden || !document.hasFocus())
-      ) {
-        try {
-          const notif = new Notification(
-            language === 'bn'
-              ? 'NatokFlix — ১৫ সেকেন্ড সম্পন্ন!'
-              : language === 'hi'
-                ? 'NatokFlix — 15 सेकंड पूरे!'
-                : 'NatokFlix — 15s Complete!',
-            {
-              body:
-                language === 'bn'
-                  ? 'ভিডিও আনলক করতে এখানে ট্যাপ করে "কন্টিনিউ" বাটনে ক্লিক করুন।'
-                  : language === 'hi'
-                    ? 'एपिसोड अनलॉक करने के लिए यहाँ टैप करके "जारी रखें" पर क्लिक करें।'
-                    : 'Tap to return and click Continue to unlock your episode.',
-              tag: `natokflix-ad-${episode.id}`,
-            },
-          );
-          notif.onclick = () => {
+      showSafeBrowserNotification(
+        language === 'bn'
+          ? '✓ ১৫ সেকেন্ড শেষ! ক্যাপচা পূরণ করুন'
+          : language === 'hi'
+            ? '✓ 15 सेकंड पूरे! कैप्चा भरें'
+            : '✓ 15s Complete! Solve Captcha',
+        language === 'bn'
+          ? 'এখানে ট্যাপ করে ফিরে যান এবং যোগফল ক্যাপচা পূরণ করে ভিডিও দেখুন।'
+          : language === 'hi'
+            ? 'यहाँ टैप करके वापस जाएं और जोड़ कैप्चा भरकर वीडियो देखें।'
+            : 'Tap to return and solve the sum captcha to unlock your episode.',
+        {
+          tag: `natokflix-ad-countdown-${episode.id}`,
+          silent: false,
+          onClick: () => {
             window.focus();
-            notif.close();
-          };
-        } catch {
-          // Ignore Notification errors on unsupported mobile browsers
-        }
-      }
+          },
+        },
+      );
     }
-  }, [directVisitPhase, episode.id, language, remainingSeconds, renderPipContent]);
+  }, [
+    directVisitPhase,
+    episode.id,
+    isCurrentlyOnAdTab,
+    language,
+    remainingSeconds,
+    renderPipContent,
+  ]);
+
+  // Focus the sum captcha input automatically once 15 seconds finish
+  useEffect(() => {
+    if (directVisitPhase === 'completed') {
+      window.setTimeout(() => {
+        captchaInputRef.current?.focus();
+      }, 120);
+    }
+  }, [directVisitPhase]);
 
   // Show remaining seconds / completion hint in browser tab title during direct ad visit
   const originalTitleRef = useRef<string | null>(null);
@@ -561,10 +692,10 @@ export function UnlockEpisodeModal({
     } else if (directVisitPhase === 'completed') {
       document.title =
         language === 'bn'
-          ? '✓ ১৫ সেকেন্ড সম্পন্ন — ভিডিও আনলক করুন'
+          ? '✓ ১৫ সেকেন্ড শেষ — ক্যাপচা পূরণ করুন'
           : language === 'hi'
-            ? '✓ 15 सेकंड पूरे — अनलॉक करें'
-            : '✓ 15s Complete — Click Continue';
+            ? '✓ 15 सेकंड पूरे — कैप्चा भरें'
+            : '✓ 15s Complete — Solve Captcha';
     }
   }, [directVisitPhase, language, remainingSeconds]);
 
@@ -578,84 +709,123 @@ export function UnlockEpisodeModal({
     };
   }, [closePipWindow]);
 
-  const handleContinueAfterCountdown = useCallback(async () => {
-    if (directVisitPhase !== 'completed' || verifyingDirect || unlockSucceeded) return;
+  const handleSubmitCaptchaAndUnlock = useCallback(
+    async (e?: React.FormEvent) => {
+      if (e) e.preventDefault();
+      if (directVisitPhase !== 'completed' || verifyingDirect || unlockSucceeded) return;
 
-    setVerifyingDirect(true);
-    setErrorMsg(null);
-
-    try {
-      const visit = directVisit || (await directVisitPromiseRef.current);
-      if (!visit || !visit.visitToken) {
-        throw new Error('Ad verification session is missing. Please reopen the ad link.');
-      }
-
-      const token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
-      const res = await fetch('/api/ads/direct-complete', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          visitToken: visit.visitToken,
-          dramaId: episode.dramaId,
-          episodeId: episode.id,
-          viewerSessionKey,
-        }),
-      });
-      const data = (await res.json()) as {
-        unlocked?: boolean;
-        tokenJti?: string;
-        verifiedProvider?: string;
-        remainingMs?: number;
-        error?: string;
-      };
-
-      if (res.status === 425 && typeof data.remainingMs === 'number') {
-        const extraSec = Math.max(1, Math.ceil(data.remainingMs / 1000));
-        accumulatedAwayMsRef.current = Math.max(0, REQUIRED_AD_WAIT_MS - data.remainingMs);
-        awaySinceRef.current = document.hidden || !document.hasFocus() ? Date.now() : null;
-        setDirectVisitPhase('counting');
-        setRemainingSeconds(extraSec);
-        setVerifyingDirect(false);
+      const trimmed = captchaInput.trim();
+      const parsedAnswer = trimmed !== '' ? Number(trimmed) : NaN;
+      if (!Number.isInteger(parsedAnswer)) {
+        setCaptchaError(
+          language === 'bn'
+            ? 'অনুগ্রহ করে সঠিক যোগফল সংখ্যাটি লিখুন।'
+            : language === 'hi'
+              ? 'कृपया सही जोड़ संख्या दर्ज करें।'
+              : 'Please enter the sum as a whole number.',
+        );
+        captchaInputRef.current?.focus();
         return;
       }
 
-      if (!res.ok || !data.unlocked || !data.tokenJti) {
-        throw new Error(data.error || 'Unable to verify ad completion.');
+      setVerifyingDirect(true);
+      setCaptchaError(null);
+      setErrorMsg(null);
+
+      try {
+        const visit = directVisit || (await directVisitPromiseRef.current);
+        if (!visit || !visit.visitToken) {
+          throw new Error('Ad verification session is missing. Please reopen the ad link.');
+        }
+
+        const token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+        const res = await fetch('/api/ads/direct-complete', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            visitToken: visit.visitToken,
+            dramaId: episode.dramaId,
+            episodeId: episode.id,
+            viewerSessionKey,
+            captchaAnswer: parsedAnswer,
+          }),
+        });
+        const data = (await res.json()) as {
+          unlocked?: boolean;
+          tokenJti?: string;
+          verifiedProvider?: string;
+          remainingMs?: number;
+          captchaInvalid?: boolean;
+          error?: string;
+        };
+
+        if (res.status === 425 && typeof data.remainingMs === 'number') {
+          const extraSec = Math.max(1, Math.ceil(data.remainingMs / 1000));
+          accumulatedAwayMsRef.current = Math.max(0, REQUIRED_AD_WAIT_MS - data.remainingMs);
+          awaySinceRef.current = document.hidden || !document.hasFocus() ? Date.now() : null;
+          setDirectVisitPhase('counting');
+          setRemainingSeconds(extraSec);
+          setVerifyingDirect(false);
+          return;
+        }
+
+        if (res.status === 400 && data.captchaInvalid) {
+          setCaptchaError(
+            language === 'bn'
+              ? 'যোগফলটি সঠিক হয়নি। অনুগ্রহ করে আবার হিসাব করে লিখুন।'
+              : language === 'hi'
+                ? 'जोड़ सही नहीं है। कृपया सही उत्तर लिखें।'
+                : 'Incorrect sum. Please check the addition and try again.',
+          );
+          setCaptchaInput('');
+          captchaInputRef.current?.focus();
+          setVerifyingDirect(false);
+          return;
+        }
+
+        if (!res.ok || !data.unlocked || !data.tokenJti) {
+          throw new Error(data.error || 'Unable to verify ad completion.');
+        }
+
+        await markEpisodeUnlocked({
+          dramaId: episode.dramaId,
+          episodeId: episode.id,
+          campaignId: campaign?.id,
+          tokenJti: data.tokenJti,
+          verifiedProvider: data.verifiedProvider || 'adsterra-direct',
+        });
+
+        closePipWindow();
+        setUnlockSucceeded(true);
+        onUnlocked();
+      } catch (err) {
+        setDirectVisitPhase('idle');
+        resetAttemptTracking();
+        setErrorMsg(err instanceof Error ? err.message : 'Unable to unlock episode.');
+      } finally {
+        setVerifyingDirect(false);
       }
-
-      await markEpisodeUnlocked({
-        dramaId: episode.dramaId,
-        episodeId: episode.id,
-        campaignId: campaign?.id,
-        tokenJti: data.tokenJti,
-        verifiedProvider: data.verifiedProvider || 'adsterra-direct',
-      });
-
-      setUnlockSucceeded(true);
-      onUnlocked();
-    } catch (err) {
-      setDirectVisitPhase('idle');
-      resetAttemptTracking();
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to unlock episode.');
-    } finally {
-      setVerifyingDirect(false);
-    }
-  }, [
-    campaign?.id,
-    directVisit,
-    directVisitPhase,
-    episode.dramaId,
-    episode.id,
-    markEpisodeUnlocked,
-    onUnlocked,
-    resetAttemptTracking,
-    unlockSucceeded,
-    verifyingDirect,
-    viewerSessionKey,
-  ]);
+    },
+    [
+      campaign?.id,
+      captchaInput,
+      closePipWindow,
+      directVisit,
+      directVisitPhase,
+      episode.dramaId,
+      episode.id,
+      language,
+      markEpisodeUnlocked,
+      onUnlocked,
+      resetAttemptTracking,
+      unlockSucceeded,
+      verifyingDirect,
+      viewerSessionKey,
+    ],
+  );
 
   // S2S webhook polling fallback (only when S2S webhook verification is active without a direct link)
   useEffect(() => {
@@ -773,7 +943,7 @@ export function UnlockEpisodeModal({
               }`}
             >
               {directVisitPhase === 'completed' ? (
-                <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                <Calculator className="w-5 h-5 text-emerald-400" />
               ) : (
                 <Lock className="w-5 h-5 text-amber-400" />
               )}
@@ -782,10 +952,10 @@ export function UnlockEpisodeModal({
               <h2 id="unlock-modal-title" className="text-lg font-semibold text-white">
                 {directVisitPhase === 'completed'
                   ? language === 'bn'
-                    ? 'বিজ্ঞাপন দেখা সম্পন্ন হয়েছে!'
+                    ? 'যোগফল ক্যাপচা পূরণ করুন'
                     : language === 'hi'
-                      ? 'विज्ञापन पूरा हो गया है!'
-                      : 'Ad Visit Complete!'
+                      ? 'जोड़ कैप्चा पूरा करें'
+                      : 'Solve Addition Captcha'
                   : t(language, 'episodeLockedTitle')}
               </h2>
               <p className="text-xs text-zinc-400 tabular-nums">
@@ -803,7 +973,7 @@ export function UnlockEpisodeModal({
           </button>
         </div>
 
-        {/* Red Warning Banner when visitor returned / closed ad before 30s */}
+        {/* Red Warning Banner when visitor returned / closed ad before 15s */}
         {earlyClosedWarning && (
           <div
             role="alert"
@@ -874,24 +1044,24 @@ export function UnlockEpisodeModal({
               <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
                 {isCurrentlyOnAdTab
                   ? language === 'bn'
-                    ? 'বিজ্ঞাপনের পেজে অবস্থান করার সময় গণনা চলছে...'
+                    ? 'ব্রাউজারে ১৫ সেকেন্ড কাউন্টডাউন চলছে — শেষ হলেই যোগফল ক্যাপচা আসবে...'
                     : language === 'hi'
-                      ? 'विज्ञापन पेज पर बिताया गया समय गिना जा रहा है...'
-                      : 'Counting time spent on the sponsored ad page...'
+                      ? 'ब्राउज़र में 15 सेकंड काउंटडाउन चल रहा है — पूरा होते ही जोड़ कैप्चा आएगा...'
+                      : 'Browser countdown running — the sum captcha will appear once 15s finish...'
                   : language === 'bn'
-                    ? 'বিজ্ঞাপনের পেজটি নতুন ট্যাবে খুলেছে। টাইমার চালু রাখতে ও আনলক করতে পুরো ১৫ সেকেন্ড ওই বিজ্ঞাপনের পেজেই থাকুন — ১৫ সেকেন্ডের আগে ফিরে এলে বা কেটে দিলে আনলক হবে না।'
+                    ? 'বিজ্ঞাপনের পেজটি নতুন ট্যাবে খুলেছে। টাইমার চালু রাখতে ও যোগফল ক্যাপচা পেতে পুরো ১৫ সেকেন্ড ওই বিজ্ঞাপনের পেজেই থাকুন — ১৫ সেকেন্ডের আগে ফিরে এলে আনলক হবে না।'
                     : language === 'hi'
-                      ? 'विज्ञापन नए टैब में खुला है। अनलॉक करने के लिए पूरे 15 सेकंड उसी विज्ञापन पेज पर बने रहें — 15 सेकंड से पहले वापस आने या बंद करने पर अनलॉक रद्द हो जाएगा।'
-                      : 'The ad opened in a new tab. Stay on that ad page for the full 15 seconds for the countdown to complete — returning before 15 seconds cancels unlock.'}
+                      ? 'विज्ञापन नए टैब में खुला है। जोड़ कैप्चा पाने के लिए पूरे 15 सेकंड उसी विज्ञापन पेज पर बने रहें — 15 सेकंड से पहले वापस आने पर अनलॉक रद्द हो जाएगा।'
+                      : 'The ad opened in a new tab. Stay on that ad page for the full 15 seconds to unlock the addition captcha — returning early cancels unlock.'}
               </p>
 
               {pipActive && (
                 <p className="text-[11px] text-emerald-300">
                   {language === 'bn'
-                    ? 'ফ্লোটিং টাইমার উইন্ডো চালু আছে।'
+                    ? 'ফ্লোটিং ব্রাউজার টাইমার চালু আছে।'
                     : language === 'hi'
-                      ? 'फ्लोटिंग टाइमर विंडो सक्रिय है।'
-                      : 'Floating countdown window is active.'}
+                      ? 'फ्लोटिंग ब्राउज़र टाइमर सक्रिय है।'
+                      : 'Floating browser timer window is active.'}
                 </p>
               )}
             </div>
@@ -927,31 +1097,94 @@ export function UnlockEpisodeModal({
             </div>
           </div>
         ) : directVisitPhase === 'completed' ? (
-          <div className="space-y-4">
-            <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/35 p-5 space-y-2">
+          <form onSubmit={handleSubmitCaptchaAndUnlock} className="space-y-4">
+            <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/35 p-4 space-y-1.5">
               <div className="flex items-center gap-2 text-emerald-300 text-sm font-semibold">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>
                   {language === 'bn'
-                    ? '১৫ সেকেন্ড ভিজিট সফলভাবে সম্পন্ন হয়েছে!'
+                    ? '১৫ সেকেন্ড দেখা সম্পন্ন হয়েছে!'
                     : language === 'hi'
-                      ? '15 सेकंड का विज्ञापन सफलतापूर्वक पूरा हुआ!'
+                      ? '15 सेकंड का विज्ञापन पूरा हो गया है!'
                       : '15-second ad visit verified!'}
                 </span>
               </div>
-              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+              <p className="text-xs text-zinc-300 leading-relaxed">
                 {language === 'bn'
-                  ? 'এখন নিচের সবুজ "কন্টিনিউ" বাটনে ক্লিক করলেই ভিডিওটি আনলক হয়ে চালু হবে।'
+                  ? 'ভিডিও আনলক করতে নিচের যোগফল ক্যাপচাটি পূরণ করুন।'
                   : language === 'hi'
-                    ? 'अब नीचे हरे रंग के "वीडियो देखें" बटन पर क्लिक करके एपिसोड अनलॉक करें।'
-                    : 'Click the Continue button below to unlock and watch the episode.'}
+                    ? 'वीडियो अनलॉक करने के लिए नीचे दिया गया जोड़ कैप्चा भरें।'
+                    : 'Solve the quick addition captcha below to unlock and watch the video.'}
               </p>
             </div>
 
+            {directVisit?.captcha ? (
+              <div className="rounded-2xl bg-[#09090B] border border-white/15 p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-zinc-200">
+                    <Calculator className="w-4 h-4 text-rose-400" />
+                    <span>
+                      {language === 'bn'
+                        ? 'যোগফল ক্যাপচা'
+                        : language === 'hi'
+                          ? 'जोड़ कैप्चा'
+                          : 'Sum Captcha'}
+                    </span>
+                  </span>
+                  <span className="text-[11px] text-zinc-500">
+                    {language === 'bn'
+                      ? 'সঠিক যোগফল লিখুন'
+                      : language === 'hi'
+                        ? 'सही उत्तर लिखें'
+                        : 'Enter total'}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-center gap-3 py-2">
+                  <div className="px-4 py-2.5 rounded-xl bg-[#141418] border border-white/10 text-xl sm:text-2xl font-bold text-white font-mono-tabular tracking-wide">
+                    {directVisit.captcha.a} + {directVisit.captcha.b} =
+                  </div>
+                  <input
+                    ref={captchaInputRef}
+                    type="number"
+                    inputMode="numeric"
+                    required
+                    value={captchaInput}
+                    onChange={(e) => {
+                      setCaptchaInput(e.target.value);
+                      if (captchaError) setCaptchaError(null);
+                    }}
+                    placeholder="?"
+                    aria-label="Sum captcha answer"
+                    className="w-24 h-12 px-3 rounded-xl bg-[#141418] border border-rose-500/40 focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500/40 text-center text-xl font-bold text-white font-mono-tabular"
+                  />
+                </div>
+
+                {captchaError && (
+                  <p
+                    role="alert"
+                    className="text-xs text-red-300 bg-red-500/15 border border-red-500/40 rounded-lg px-3 py-2 text-center font-medium"
+                  >
+                    {captchaError}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-[#09090B] border border-white/10 p-5 flex items-center justify-center gap-2 text-xs text-zinc-300">
+                <Loader2 className="w-4 h-4 animate-spin text-rose-400" />
+                <span>
+                  {language === 'bn'
+                    ? 'ক্যাপচা লোড হচ্ছে...'
+                    : language === 'hi'
+                      ? 'कैप्चा लोड हो रहा है...'
+                      : 'Loading captcha...'}
+                </span>
+              </div>
+            )}
+
             <button
-              type="button"
-              disabled={verifyingDirect}
-              onClick={() => void handleContinueAfterCountdown()}
+              type="submit"
+              disabled={verifyingDirect || !directVisit?.captcha}
               className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-sm sm:text-base font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-lg"
             >
               {verifyingDirect ? (
@@ -959,60 +1192,153 @@ export function UnlockEpisodeModal({
                   <Loader2 className="w-4 h-4 animate-spin" />
                   <span>
                     {language === 'bn'
-                      ? 'আনলক হচ্ছে...'
+                      ? 'যাচাই ও আনলক হচ্ছে...'
                       : language === 'hi'
-                        ? 'अनलॉक हो रहा है...'
-                        : 'Unlocking...'}
+                        ? 'सत्यापित और अनलॉक हो रहा है...'
+                        : 'Verifying & Unlocking...'}
                   </span>
                 </>
               ) : (
                 <>
                   <span>
                     {language === 'bn'
-                      ? 'কন্টিনিউ (ভিডিও দেখুন)'
+                      ? 'ভেরিফাই ও ভিডিও আনলক করুন'
                       : language === 'hi'
-                        ? 'जारी रखें (वीडियो देखें)'
-                        : 'Continue to Video'}
+                        ? 'सत्यापित करें और वीडियो देखें'
+                        : 'Verify Sum & Unlock Video'}
                   </span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
             </button>
-          </div>
+          </form>
         ) : (
           <>
             <p className="text-sm text-zinc-300 leading-relaxed">
               {language === 'bn'
-                ? 'নিচের বাটনে ক্লিক করলে সরাসরি বিজ্ঞাপনের লিংকটি ওপেন হবে। ভিডিও আনলক করতে সেই বিজ্ঞাপনের পেজে পুরো ১৫ সেকেন্ড অবস্থান করা বাধ্যতামূলক। ১৫ সেকেন্ড শেষ হলে ফিরে এসে "কন্টিনিউ" ক্লিক করলেই ভিডিও চালু হবে।'
+                ? 'ভিডিও আনলক করতে প্রথমে ১ ক্লিকে ব্রাউজার কাউন্টডাউন পারমিশন চালু করুন, এরপর বিজ্ঞাপনের লিংকে গিয়ে পুরো ১৫ সেকেন্ড থাকুন। ১৫ সেকেন্ড পর একটি যোগফল ক্যাপচা আসবে—সেটি পূরণ করলেই ভিডিও চালু হবে।'
                 : language === 'hi'
-                  ? 'नीचे दिए गए बटन पर क्लिक करने पर विज्ञापन लिंक सीधे खुलेगा। वीडियो अनलॉक करने के लिए उस विज्ञापन पेज पर पूरे 15 सेकंड रहना अनिवार्य है। 15 सेकंड पूरे होने पर वापस आकर "जारी रखें" क्लिक करें।'
-                  : 'Click below to open the sponsored link directly. Staying on that ad page for a full 15 seconds is required — once 15 seconds complete, return here and click Continue to watch.'}
+                  ? 'वीडियो अनलॉक करने के लिए पहले 1 क्लिक में ब्राउज़र काउंटडाउन परमिशन चालू करें, फिर विज्ञापन लिंक पर पूरे 15 सेकंड रुकें। 15 सेकंड बाद एक जोड़ कैप्चा आएगा—उसे भरते ही वीडियो चल जाएगा।'
+                  : 'First enable browser countdown permission in 1 click, then open the sponsored ad and stay for 15 seconds. After 15 seconds, solve the sum captcha to unlock the video.'}
             </p>
 
-            {prefersDirectVisit && notifPermission === 'default' && (
-              <button
-                type="button"
-                onClick={() => void handleEnableNotifications()}
-                className="w-full rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-white/10 px-3.5 py-2.5 text-left text-xs text-zinc-300 flex items-center justify-between gap-2 transition-colors"
+            {/* Step 1: Mandatory 1-Click Browser Countdown Permission */}
+            {prefersDirectVisit && destinationUrl && (
+              <div
+                className={`rounded-2xl border p-4 space-y-3 ${
+                  countdownPermissionReady
+                    ? 'bg-emerald-500/10 border-emerald-500/35'
+                    : 'bg-amber-500/10 border-amber-500/40'
+                }`}
               >
-                <span className="inline-flex items-center gap-2">
-                  <Bell className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>
-                    {language === 'bn'
-                      ? '১৫ সেকেন্ড শেষ হলে নোটিফিকেশন এলার্ট পেতে এখানে ট্যাপ করুন (ঐচ্ছিক)'
-                      : language === 'hi'
-                        ? '15 सेकंड पूरे होने पर नोटिफिकेशन अलर्ट पाने के लिए यहाँ टैप करें (वैकल्पिक)'
-                        : 'Tap here to enable a 15s completion alert notification (optional)'}
-                  </span>
-                </span>
-                <span className="text-[11px] text-amber-300 font-medium shrink-0">
-                  {language === 'bn'
-                    ? 'চালু করুন'
-                    : language === 'hi'
-                      ? 'चालू करें'
-                      : 'Enable'}
-                </span>
-              </button>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    {countdownPermissionReady ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    ) : (
+                      <Bell className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    )}
+                    <div className="space-y-1">
+                      <p
+                        className={`text-xs sm:text-sm font-semibold ${
+                          countdownPermissionReady ? 'text-emerald-200' : 'text-amber-200'
+                        }`}
+                      >
+                        {countdownPermissionReady
+                          ? language === 'bn'
+                            ? 'ধাপ ১: ব্রাউজার কাউন্টডাউন পারমিশন চালু আছে ✓'
+                            : language === 'hi'
+                              ? 'चरण 1: ब्राउज़र काउंटडाउन परमिशन चालू है ✓'
+                              : 'Step 1: Browser Countdown Permission Enabled ✓'
+                          : language === 'bn'
+                            ? 'ধাপ ১: ব্রাউজার কাউন্টডাউন পারমিশন দিন (বাধ্যতামূলক)'
+                            : language === 'hi'
+                              ? 'चरण 1: ब्राउज़र काउंटडाउन परमिशन दें (अनिवार्य)'
+                              : 'Step 1: Allow Browser Countdown (Required)'}
+                      </p>
+                      <p className="text-xs text-zinc-300 leading-relaxed">
+                        {countdownPermissionReady
+                          ? language === 'bn'
+                            ? 'এখন নিচের "স্পন্সরড বিজ্ঞাপন দেখুন" বাটনে ক্লিক করে ১৫ সেকেন্ড অপেক্ষা করুন।'
+                            : language === 'hi'
+                              ? 'अब नीचे "स्पॉन्सर्ड विज्ञापन देखें" पर क्लिक करें और 15 सेकंड प्रतीक्षा करें।'
+                              : 'Now click Open Sponsored Ad below and stay on that page for 15 seconds.'
+                          : notifPermission === 'denied'
+                            ? language === 'bn'
+                              ? 'ব্রাউজারে নোটিফিকেশন ব্লক করা আছে। ব্রাউজার অ্যাড্রেস বারের লক আইকন থেকে Notifications -> Allow দিন, অথবা নিচের ১-ক্লিক বাটনে ব্রাউজার টাইমার নিশ্চিত করুন।'
+                              : language === 'hi'
+                                ? 'ब्राउज़र में नोटिफिकेशन ब्लॉक है। एड्रेस बार के लॉक आइकन से Notifications -> Allow करें, या नीचे 1-क्लिक से ब्राउज़र टाइमर चालू करें।'
+                                : 'Browser notifications are blocked. Allow Notifications in site settings, or confirm browser tab timer below.'
+                            : language === 'bn'
+                              ? 'বিজ্ঞাপনের পেজে থাকাকালীন ব্রাউজারে ১৫ সেকেন্ড কাউন্টডাউন দেখার জন্য ১ ক্লিকে পারমিশন চালু করুন।'
+                              : language === 'hi'
+                                ? 'विज्ञापन पेज पर रहते हुए ब्राउज़र में 15 सेकंड काउंटडाउन देखने के लिए 1 क्लिक में परमिशन चालू करें।'
+                                : 'Enable 1-click permission to display the 15-second countdown in your browser while viewing the ad.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {!countdownPermissionReady && (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    {notifPermission === 'denied' ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (typeof window !== 'undefined' && 'Notification' in window) {
+                              setNotifPermission(Notification.permission);
+                              if (Notification.permission === 'granted') {
+                                setBrowserTimerConfirmed(true);
+                              }
+                            }
+                          }}
+                          className="min-h-[40px] px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/15 text-zinc-100 text-xs font-semibold transition-colors"
+                        >
+                          {language === 'bn'
+                            ? 'পারমিশন পুনরায় চেক করুন'
+                            : language === 'hi'
+                              ? 'परमिशन फिर से जांचें'
+                              : 'Re-check Permission'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBrowserTimerConfirmed(true)}
+                          className="flex-1 min-h-[40px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs sm:text-sm font-semibold transition-colors"
+                        >
+                          {language === 'bn'
+                            ? '১ ক্লিকে ব্রাউজার ট্যাব কাউন্টডাউন চালু করুন'
+                            : language === 'hi'
+                              ? '1 क्लिक में ब्राउज़र टैब काउंटडाउन चालू करें'
+                              : 'Enable Browser Tab Countdown (1 Click)'}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={requestingPermission}
+                        onClick={() => void handleGrantCountdownPermission()}
+                        className="w-full min-h-[42px] px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-black text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors shadow"
+                      >
+                        <Bell className="w-4 h-4 shrink-0" />
+                        <span>
+                          {requestingPermission
+                            ? language === 'bn'
+                              ? 'পারমিশন চাওয়া হচ্ছে...'
+                              : language === 'hi'
+                                ? 'परमिशन माँगी जा रही है...'
+                                : 'Requesting Permission...'
+                            : language === 'bn'
+                              ? '১ ক্লিকে ব্রাউজার কাউন্টডাউন পারমিশন দিন'
+                              : language === 'hi'
+                                ? '1 क्लिक में ब्राउज़र काउंटडाउन परमिशन दें'
+                                : 'Allow Browser Countdown (1 Click)'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
 
             {adLaunchedS2S && !prefersDirectVisit && session && (
@@ -1029,16 +1355,34 @@ export function UnlockEpisodeModal({
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
               {destinationUrl && prefersDirectVisit && (
-                <a
-                  href={destinationUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={handleStartDirectAdVisit}
-                  className="flex-1 min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-                >
-                  <span>{t(language, 'watchAdToUnlock')}</span>
-                  <ExternalLink className="w-4 h-4" />
-                </a>
+                countdownPermissionReady ? (
+                  <a
+                    href={destinationUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={handleStartDirectAdVisit}
+                    className="flex-1 min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <span>{t(language, 'watchAdToUnlock')}</span>
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    aria-disabled="true"
+                    className="flex-1 min-h-[44px] px-5 py-2.5 rounded-xl bg-zinc-800 border border-white/10 text-zinc-400 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-not-allowed opacity-75"
+                  >
+                    <Lock className="w-4 h-4 shrink-0" />
+                    <span>
+                      {language === 'bn'
+                        ? 'আগে ধাপ ১-এ কাউন্টডাউন পারমিশন দিন'
+                        : language === 'hi'
+                          ? 'पहले चरण 1 में काउंटडाउन परमिशन दें'
+                          : 'Allow Countdown Permission First'}
+                    </span>
+                  </button>
+                )
               )}
 
               {destinationUrl && !prefersDirectVisit && (
