@@ -25,9 +25,6 @@ export function Footer() {
           <Link to="/categories" className="hover:text-white transition-colors py-2">
             {t(language, 'categories')}
           </Link>
-          <Link to="/latest" className="hover:text-white transition-colors py-2">
-            {t(language, 'latestEpisodes')}
-          </Link>
           <button
             type="button"
             onClick={toggleLanguage}

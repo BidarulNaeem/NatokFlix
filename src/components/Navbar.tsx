@@ -1,4 +1,4 @@
-import { Clapperboard, Film, Globe, Grid, Home, Search } from 'lucide-react';
+import { Film, Globe, Grid, Home, Search } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useApp } from '../contexts/AppContext';
 import { t } from '../lib/i18n';
@@ -17,7 +17,6 @@ export function Navbar() {
     { to: '/', label: t(language, 'home'), icon: Home },
     { to: '/dramas', label: t(language, 'allDramas'), icon: Film },
     { to: '/categories', label: t(language, 'categories'), icon: Grid },
-    { to: '/latest', label: t(language, 'latestEpisodes'), icon: Clapperboard },
     { to: '/search', label: t(language, 'search'), icon: Search },
   ];
 
@@ -81,7 +80,7 @@ export function Navbar() {
         aria-label="Mobile navigation"
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#09090B]/95 backdrop-blur-md border-t border-white/10"
       >
-        <div className="grid grid-cols-5 h-16">
+        <div className="grid grid-cols-4 h-16">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.to);

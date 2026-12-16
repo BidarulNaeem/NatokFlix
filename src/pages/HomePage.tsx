@@ -1,26 +1,37 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Clapperboard, Globe, Lock, Play, Search, Unlock } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Clapperboard,
+  Globe,
+  Play,
+  Search,
+} from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { DramaCard } from '../components/DramaCard';
 import { useApp } from '../contexts/AppContext';
-import { fetchLatestPublishedEpisodes, fetchPublishedDramas } from '../lib/firestoreService';
+import { fetchPublishedDramas } from '../lib/firestoreService';
 import { t } from '../lib/i18n';
-import { formatDuration } from '../lib/validation';
-import type { Drama, Episode } from '../types/drama';
+import type { Drama } from '../types/drama';
 
 const HERO_FALLBACK_IMAGE = '/src/assets/images/hero_cinema_backdrop_1797170531642.jpg';
 
 export function HomePage() {
-  const { language, toggleLanguage, settings, isEpisodeUnlocked } = useApp();
+  const { language, toggleLanguage, settings } = useApp();
   const navigate = useNavigate();
 
   const [dramas, setDramas] = useState<Drama[]>([]);
-  const [latestEpisodes, setLatestEpisodes] = useState<Episode[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [quickSearch, setQuickSearch] = useState('');
+
+  // Top Hero Drama Slider state
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [isSliderPaused, setIsSliderPaused] = useState(false);
+  const touchStartXRef = useRef<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -28,13 +39,9 @@ export function HomePage() {
       setLoading(true);
       setLoadError(null);
       try {
-        const [dramaList, epList] = await Promise.all([
-          fetchPublishedDramas(60),
-          fetchLatestPublishedEpisodes(8),
-        ]);
+        const dramaList = await fetchPublishedDramas(60);
         if (!cancelled) {
           setDramas(dramaList);
-          setLatestEpisodes(epList);
         }
       } catch (err) {
         if (!cancelled) {
@@ -52,14 +59,56 @@ export function HomePage() {
     };
   }, [reloadNonce]);
 
-  const featuredDrama = useMemo(() => {
-    if (dramas.length === 0) return null;
+  const sliderDramas = useMemo(() => {
+    if (dramas.length === 0) return [];
+    const ordered: Drama[] = [];
+    const seen = new Set<string>();
+
+    const pushUnique = (d: Drama | undefined) => {
+      if (d && !seen.has(d.id)) {
+        seen.add(d.id);
+        ordered.push(d);
+      }
+    };
+
     if (settings.featuredDramaId) {
-      const bySetting = dramas.find((d) => d.id === settings.featuredDramaId);
-      if (bySetting) return bySetting;
+      pushUnique(dramas.find((d) => d.id === settings.featuredDramaId));
     }
-    return dramas.find((d) => d.isFeatured) || dramas[0];
+    dramas.filter((d) => d.isFeatured).forEach(pushUnique);
+    dramas.filter((d) => d.isTrending).forEach(pushUnique);
+    dramas.forEach(pushUnique);
+
+    return ordered.slice(0, 8);
   }, [dramas, settings.featuredDramaId]);
+
+  useEffect(() => {
+    if (activeSlide >= sliderDramas.length && sliderDramas.length > 0) {
+      setActiveSlide(0);
+    }
+  }, [activeSlide, sliderDramas.length]);
+
+  const goToNextSlide = useCallback(() => {
+    if (sliderDramas.length <= 1) return;
+    setActiveSlide((prev) => (prev + 1) % sliderDramas.length);
+  }, [sliderDramas.length]);
+
+  const goToPrevSlide = useCallback(() => {
+    if (sliderDramas.length <= 1) return;
+    setActiveSlide((prev) => (prev - 1 + sliderDramas.length) % sliderDramas.length);
+  }, [sliderDramas.length]);
+
+  useEffect(() => {
+    if (sliderDramas.length <= 1 || isSliderPaused) return;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) return;
+
+    const timer = window.setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % sliderDramas.length);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [isSliderPaused, sliderDramas.length]);
 
   const trendingDramas = useMemo(
     () => dramas.filter((d) => d.isTrending).slice(0, 8),
@@ -77,73 +126,53 @@ export function HomePage() {
     navigate(q ? `/search?q=${encodeURIComponent(q)}` : '/search');
   };
 
-  const heroTitle = featuredDrama
-    ? language === 'bn' && featuredDrama.titleBn
-      ? featuredDrama.titleBn
-      : featuredDrama.title
-    : t(language, 'noDramasTitle');
-
-  const heroDesc = featuredDrama
-    ? language === 'bn' && featuredDrama.descriptionBn
-      ? featuredDrama.descriptionBn
-      : featuredDrama.description
-    : t(language, 'noDramasSubtitle');
-
-  const heroImage = featuredDrama?.coverUrl || HERO_FALLBACK_IMAGE;
-
   return (
     <main className="min-h-screen pb-16">
-      {/* Featured Hero Banner */}
-      <section className="relative w-full overflow-hidden border-b border-white/10">
-        <div className="relative min-h-[440px] sm:min-h-[540px] lg:min-h-[600px] flex items-end">
-          <img
-            src={heroImage}
-            alt={heroTitle}
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#09090B] via-[#09090B]/65 to-black/30" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#09090B]/95 via-[#09090B]/55 to-transparent" />
+      {/* Top Sliding Drama Hero Carousel */}
+      <section
+        aria-label="Featured Drama Slider"
+        onMouseEnter={() => setIsSliderPaused(true)}
+        onMouseLeave={() => setIsSliderPaused(false)}
+        onTouchStart={(e) => {
+          setIsSliderPaused(true);
+          touchStartXRef.current = e.changedTouches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(e) => {
+          const startX = touchStartXRef.current;
+          const endX = e.changedTouches[0]?.clientX ?? null;
+          touchStartXRef.current = null;
+          setIsSliderPaused(false);
+          if (startX !== null && endX !== null) {
+            const delta = endX - startX;
+            if (delta < -45) goToNextSlide();
+            else if (delta > 45) goToPrevSlide();
+          }
+        }}
+        className="relative w-full overflow-hidden border-b border-white/10"
+      >
+        {sliderDramas.length === 0 ? (
+          <div className="relative min-h-[420px] sm:min-h-[520px] lg:min-h-[580px] flex items-end">
+            <img
+              src={HERO_FALLBACK_IMAGE}
+              alt={settings.siteName}
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#09090B] via-[#09090B]/65 to-black/30" />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#09090B]/95 via-[#09090B]/55 to-transparent" />
 
-          <div className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
-            <div className="max-w-2xl space-y-4">
-              {featuredDrama ? (
-                <p className="text-xs sm:text-sm font-medium text-rose-400 tracking-wide">
-                  {t(language, 'featuredDrama')} · {featuredDrama.category} ·{' '}
-                  <span className="tabular-nums">{featuredDrama.releaseYear}</span>
-                </p>
-              ) : (
+            <div className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
+              <div className="max-w-2xl space-y-4">
                 <p className="text-xs sm:text-sm font-medium text-zinc-400">
                   {settings.siteName}
                 </p>
-              )}
-
-              <h1 className="text-3xl sm:text-5xl font-bold text-white tracking-tight text-balance">
-                {heroTitle}
-              </h1>
-
-              <p className="text-sm sm:text-base text-zinc-300 leading-relaxed line-clamp-3 max-w-xl">
-                {heroDesc}
-              </p>
-
-              <div className="flex flex-wrap items-center gap-3 pt-2">
-                {featuredDrama ? (
-                  <>
-                    <Link
-                      to={`/drama/${featuredDrama.id}`}
-                      className="min-h-[44px] px-6 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
-                    >
-                      <Play className="w-4 h-4 fill-current" />
-                      <span>{t(language, 'watchNow')}</span>
-                    </Link>
-                    <Link
-                      to={`/drama/${featuredDrama.id}`}
-                      className="min-h-[44px] px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-sm font-medium inline-flex items-center gap-2 transition-colors"
-                    >
-                      <span>{t(language, 'viewDetails')}</span>
-                    </Link>
-                  </>
-                ) : (
+                <h1 className="text-3xl sm:text-5xl font-bold text-white tracking-tight text-balance">
+                  {t(language, 'noDramasTitle')}
+                </h1>
+                <p className="text-sm sm:text-base text-zinc-300 leading-relaxed line-clamp-3 max-w-xl">
+                  {t(language, 'noDramasSubtitle')}
+                </p>
+                <div className="flex flex-wrap items-center gap-3 pt-2">
                   <Link
                     to="/dramas"
                     className="min-h-[44px] px-6 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
@@ -151,20 +180,140 @@ export function HomePage() {
                     <span>{t(language, 'allDramas')}</span>
                     <ArrowRight className="w-4 h-4" />
                   </Link>
-                )}
-
-                <button
-                  type="button"
-                  onClick={toggleLanguage}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-white/10 text-zinc-200 text-sm font-medium inline-flex items-center gap-2 transition-colors"
-                >
-                  <Globe className="w-4 h-4 text-zinc-400" />
-                  <span>{t(language, 'languageToggle')}</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={toggleLanguage}
+                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-white/10 text-zinc-200 text-sm font-medium inline-flex items-center gap-2 transition-colors"
+                  >
+                    <Globe className="w-4 h-4 text-zinc-400" />
+                    <span>{t(language, 'languageToggle')}</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        ) : (
+          <div className="relative w-full overflow-hidden">
+            <div
+              className="flex transition-transform duration-500 ease-out"
+              style={{ transform: `translateX(-${activeSlide * 100}%)` }}
+            >
+              {sliderDramas.map((drama, idx) => {
+                const slideTitle =
+                  language === 'bn' && drama.titleBn ? drama.titleBn : drama.title;
+                const slideDesc =
+                  language === 'bn' && drama.descriptionBn
+                    ? drama.descriptionBn
+                    : drama.description;
+                const slideImage = drama.coverUrl || drama.posterUrl || HERO_FALLBACK_IMAGE;
+
+                return (
+                  <div
+                    key={drama.id}
+                    aria-hidden={idx !== activeSlide}
+                    className="w-full shrink-0 relative min-h-[440px] sm:min-h-[540px] lg:min-h-[600px] flex items-end"
+                  >
+                    <img
+                      src={slideImage}
+                      alt={slideTitle}
+                      referrerPolicy="no-referrer"
+                      className="absolute inset-0 w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#09090B] via-[#09090B]/65 to-black/30" />
+                    <div className="absolute inset-0 bg-gradient-to-r from-[#09090B]/95 via-[#09090B]/55 to-transparent" />
+
+                    <div className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-12 pb-16 sm:py-16">
+                      <div className="max-w-2xl space-y-4">
+                        <p className="text-xs sm:text-sm font-medium text-rose-400 tracking-wide">
+                          {drama.category} ·{' '}
+                          <span className="tabular-nums">{drama.releaseYear}</span> ·{' '}
+                          <span>
+                            {drama.totalEpisodes} {t(language, 'episodesLabel')}
+                          </span>
+                        </p>
+
+                        <h1 className="text-3xl sm:text-5xl font-bold text-white tracking-tight text-balance">
+                          {slideTitle}
+                        </h1>
+
+                        <p className="text-sm sm:text-base text-zinc-300 leading-relaxed line-clamp-3 max-w-xl">
+                          {slideDesc}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-3 pt-2">
+                          <Link
+                            to={`/drama/${drama.id}`}
+                            className="min-h-[44px] px-6 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+                          >
+                            <Play className="w-4 h-4 fill-current" />
+                            <span>{t(language, 'watchNow')}</span>
+                          </Link>
+                          <Link
+                            to={`/drama/${drama.id}`}
+                            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-sm font-medium inline-flex items-center gap-2 transition-colors"
+                          >
+                            <span>{t(language, 'viewDetails')}</span>
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={toggleLanguage}
+                            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-white/10 text-zinc-200 text-sm font-medium inline-flex items-center gap-2 transition-colors"
+                          >
+                            <Globe className="w-4 h-4 text-zinc-400" />
+                            <span>{t(language, 'languageToggle')}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {sliderDramas.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={goToPrevSlide}
+                  aria-label="Previous drama"
+                  className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/55 hover:bg-black/80 border border-white/15 text-white items-center justify-center backdrop-blur-sm transition-colors"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={goToNextSlide}
+                  aria-label="Next drama"
+                  className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/55 hover:bg-black/80 border border-white/15 text-white items-center justify-center backdrop-blur-sm transition-colors"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+
+                <div
+                  role="tablist"
+                  aria-label="Hero drama slides"
+                  className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/45 backdrop-blur-sm border border-white/10"
+                >
+                  {sliderDramas.map((drama, idx) => (
+                    <button
+                      key={drama.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={idx === activeSlide}
+                      aria-label={`Slide ${idx + 1}: ${drama.title}`}
+                      onClick={() => setActiveSlide(idx)}
+                      className={`h-2 rounded-full transition-all duration-300 ${
+                        idx === activeSlide
+                          ? 'w-6 bg-rose-500'
+                          : 'w-2 bg-white/40 hover:bg-white/70'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </section>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12 mt-8">
@@ -240,85 +389,6 @@ export function HomePage() {
                   {trendingDramas.map((drama) => (
                     <DramaCard key={drama.id} drama={drama} />
                   ))}
-                </div>
-              </section>
-            )}
-
-            {/* Recently Added Episodes */}
-            {latestEpisodes.length > 0 && (
-              <section className="space-y-4">
-                <div className="flex items-center justify-between gap-4">
-                  <h2 className="text-xl sm:text-2xl font-bold text-white">
-                    {t(language, 'recentlyAddedEpisodes')}
-                  </h2>
-                  <Link
-                    to="/latest"
-                    className="text-xs sm:text-sm font-medium text-zinc-400 hover:text-white inline-flex items-center gap-1 transition-colors"
-                  >
-                    <span>{t(language, 'latestEpisodes')}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </Link>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {latestEpisodes.map((ep) => {
-                    const unlocked = isEpisodeUnlocked(ep);
-                    const epTitle = language === 'bn' && ep.titleBn ? ep.titleBn : ep.title;
-                    return (
-                      <Link
-                        key={ep.id}
-                        to={`/drama/${ep.dramaId}?ep=${ep.id}`}
-                        className="group flex items-center gap-3.5 p-3 rounded-xl bg-[#141418] border border-white/10 hover:border-white/25 transition-colors"
-                      >
-                        <div className="w-16 h-20 rounded-lg overflow-hidden bg-zinc-900 shrink-0">
-                          {ep.thumbnailUrl || ep.dramaPosterUrl ? (
-                            <img
-                              src={ep.thumbnailUrl || ep.dramaPosterUrl}
-                              alt={ep.dramaTitle}
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-zinc-600">
-                              <Clapperboard className="w-5 h-5" />
-                            </div>
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <p className="text-xs text-zinc-400 truncate">{ep.dramaTitle}</p>
-                          <h3 className="text-sm font-semibold text-white truncate group-hover:text-rose-400 transition-colors">
-                            <span className="font-mono-tabular">Ep {ep.episodeNumber}</span> ·{' '}
-                            {epTitle}
-                          </h3>
-                          <p className="text-xs text-zinc-400 flex items-center gap-1.5 tabular-nums">
-                            {ep.isFree ? (
-                              <span className="text-emerald-400 inline-flex items-center gap-1">
-                                <Unlock className="w-3 h-3" />
-                                {t(language, 'freeBadge')}
-                              </span>
-                            ) : unlocked ? (
-                              <span className="text-emerald-400 inline-flex items-center gap-1">
-                                <Unlock className="w-3 h-3" />
-                                {t(language, 'unlockedBadge')}
-                              </span>
-                            ) : (
-                              <span className="text-amber-400 inline-flex items-center gap-1">
-                                <Lock className="w-3 h-3" />
-                                {t(language, 'lockedBadge')}
-                              </span>
-                            )}
-                            {ep.durationSeconds > 0 && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="font-mono-tabular">
-                                  {formatDuration(ep.durationSeconds)}
-                                </span>
-                              </>
-                            )}
-                          </p>
-                        </div>
-                      </Link>
-                    );
-                  })}
                 </div>
               </section>
             )}
