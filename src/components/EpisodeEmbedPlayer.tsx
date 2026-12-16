@@ -1,5 +1,14 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { ExternalLink, Loader2, Lock, PlayCircle } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import {
+  ExternalLink,
+  Loader2,
+  Lock,
+  Maximize2,
+  Minimize2,
+  PlayCircle,
+  RectangleHorizontal,
+  Smartphone,
+} from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import {
   resolveBloggerPlayerPublic,
@@ -111,12 +120,16 @@ export function EpisodeEmbedPlayer({
   const containerId = `yt-player-${uniqueId}`;
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
   const vimeoIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const playerStageRef = useRef<HTMLDivElement | null>(null);
   const endedCallbackRef = useRef(onEpisodeEnded);
   endedCallbackRef.current = onEpisodeEnded;
 
   const [currentSeconds, setCurrentSeconds] = useState(0);
   const [totalSeconds, setTotalSeconds] = useState(episode.durationSeconds || 0);
   const [ytApiUnavailable, setYtApiUnavailable] = useState(false);
+  const [aspectMode, setAspectMode] = useState<'portrait' | 'landscape'>('portrait');
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const [isViewportFullscreen, setIsViewportFullscreen] = useState(false);
 
   const directEmbed = resolveEpisodeEmbed(episode);
   const bloggerPostUrl = directEmbed ? '' : (episode.bloggerPostUrl || '').trim();
@@ -124,6 +137,81 @@ export function EpisodeEmbedPlayer({
   const [bloggerResolution, setBloggerResolution] = useState<BloggerPlayerResolutionDTO | null>(
     null,
   );
+
+  const isFullscreen = isNativeFullscreen || isViewportFullscreen;
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      const fsEl = document.fullscreenElement || doc.webkitFullscreenElement || null;
+      setIsNativeFullscreen(Boolean(fsEl));
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isViewportFullscreen) return;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsViewportFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isViewportFullscreen]);
+
+  const handleToggleFullscreen = useCallback(async () => {
+    if (isFullscreen) {
+      if (isNativeFullscreen) {
+        const doc = document as Document & { webkitExitFullscreen?: () => Promise<void> | void };
+        try {
+          if (document.exitFullscreen) {
+            await document.exitFullscreen();
+          } else if (doc.webkitExitFullscreen) {
+            await doc.webkitExitFullscreen();
+          }
+        } catch {
+          // Ignore exit fullscreen error
+        }
+      }
+      setIsViewportFullscreen(false);
+      return;
+    }
+
+    const el = playerStageRef.current as
+      | (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void })
+      | null;
+    if (el) {
+      try {
+        if (el.requestFullscreen) {
+          await el.requestFullscreen();
+          return;
+        }
+        if (el.webkitRequestFullscreen) {
+          await el.webkitRequestFullscreen();
+          return;
+        }
+      } catch {
+        // Fallback to full-viewport cinema mode on iOS / restricted webviews
+      }
+    }
+    setIsViewportFullscreen(true);
+  }, [isFullscreen, isNativeFullscreen]);
 
   // Resolve Blogger post video cleanly on the server only for legacy Blogger episodes
   useEffect(() => {
@@ -301,35 +389,50 @@ export function EpisodeEmbedPlayer({
     return () => window.removeEventListener('message', handleMessage);
   }, [effectiveIframeUrl, isLocked, isVimeo]);
 
+  const portraitBoxClass =
+    'w-full max-w-[min(100%,calc(84dvh*9/16))] mx-auto aspect-[9/16]';
+
   if (isLocked) {
     return (
-      <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-[#121216] border border-white/10 flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-14 h-14 rounded-full bg-amber-500/15 border border-amber-500/30 flex items-center justify-center mb-4">
-          <Lock className="w-6 h-6 text-amber-400" />
-        </div>
-        <h3 className="text-lg sm:text-xl font-semibold text-white">
-          {t(language, 'episodeLockedTitle')}
-        </h3>
-        <p className="text-sm text-zinc-400 max-w-md mt-2 leading-relaxed">
-          {t(language, 'episodeLockedDesc')}
-        </p>
-        <button
-          type="button"
-          onClick={onRequestUnlock}
-          className="mt-5 min-h-[44px] px-6 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+      <div className="w-full rounded-2xl bg-[#0b0b0f] border border-white/10 p-3 sm:p-4">
+        <div
+          className={`relative ${
+            aspectMode === 'portrait' ? `${portraitBoxClass} min-h-[360px]` : 'aspect-video w-full'
+          } rounded-xl overflow-hidden bg-[#121216] border border-white/10 flex flex-col items-center justify-center p-6 text-center`}
         >
-          <Lock className="w-4 h-4" />
-          <span>{t(language, 'unlockEpisode')}</span>
-        </button>
+          <div className="w-14 h-14 rounded-full bg-amber-500/15 border border-amber-500/30 flex items-center justify-center mb-4">
+            <Lock className="w-6 h-6 text-amber-400" />
+          </div>
+          <h3 className="text-lg sm:text-xl font-semibold text-white">
+            {t(language, 'episodeLockedTitle')}
+          </h3>
+          <p className="text-sm text-zinc-400 max-w-md mt-2 leading-relaxed">
+            {t(language, 'episodeLockedDesc')}
+          </p>
+          <button
+            type="button"
+            onClick={onRequestUnlock}
+            className="mt-5 min-h-[44px] px-6 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+          >
+            <Lock className="w-4 h-4" />
+            <span>{t(language, 'unlockEpisode')}</span>
+          </button>
+        </div>
       </div>
     );
   }
 
   if (bloggerPostUrl && bloggerResolving) {
     return (
-      <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-[#121216] border border-white/10 flex flex-col items-center justify-center p-6 text-center">
-        <Loader2 className="w-8 h-8 text-rose-500 animate-spin mb-3" />
-        <p className="text-sm text-zinc-300">{t(language, 'loadingVideoPlayer')}</p>
+      <div className="w-full rounded-2xl bg-[#0b0b0f] border border-white/10 p-3 sm:p-4">
+        <div
+          className={`relative ${
+            aspectMode === 'portrait' ? `${portraitBoxClass} min-h-[360px]` : 'aspect-video w-full'
+          } rounded-xl overflow-hidden bg-[#121216] border border-white/10 flex flex-col items-center justify-center p-6 text-center`}
+        >
+          <Loader2 className="w-8 h-8 text-rose-500 animate-spin mb-3" />
+          <p className="text-sm text-zinc-300">{t(language, 'loadingVideoPlayer')}</p>
+        </div>
       </div>
     );
   }
@@ -338,38 +441,44 @@ export function EpisodeEmbedPlayer({
   if (bloggerPostUrl && bloggerResolution && bloggerResolution.mode === 'external_link') {
     const backdrop = episode.thumbnailUrl || episode.dramaPosterUrl;
     return (
-      <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-[#121216] border border-white/10 flex flex-col items-center justify-center p-6 text-center">
-        {backdrop && (
-          <img
-            src={backdrop}
-            alt={episode.title}
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover opacity-20"
-          />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#09090B] via-[#09090B]/80 to-[#09090B]/60" />
+      <div className="w-full rounded-2xl bg-[#0b0b0f] border border-white/10 p-3 sm:p-4">
+        <div
+          className={`relative ${
+            aspectMode === 'portrait' ? `${portraitBoxClass} min-h-[360px]` : 'aspect-video w-full'
+          } rounded-xl overflow-hidden bg-[#121216] border border-white/10 flex flex-col items-center justify-center p-6 text-center`}
+        >
+          {backdrop && (
+            <img
+              src={backdrop}
+              alt={episode.title}
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-cover opacity-20"
+            />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#09090B] via-[#09090B]/80 to-[#09090B]/60" />
 
-        <div className="relative z-10 max-w-md space-y-4">
-          <div className="w-14 h-14 mx-auto rounded-full bg-rose-600/15 border border-rose-500/30 flex items-center justify-center">
-            <PlayCircle className="w-7 h-7 text-rose-400" />
+          <div className="relative z-10 max-w-md space-y-4">
+            <div className="w-14 h-14 mx-auto rounded-full bg-rose-600/15 border border-rose-500/30 flex items-center justify-center">
+              <PlayCircle className="w-7 h-7 text-rose-400" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base sm:text-lg font-semibold text-white">
+                {language === 'bn' && episode.titleBn ? episode.titleBn : episode.title}
+              </h3>
+              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                {bloggerResolution.reason || t(language, 'bloggerFallbackDesc')}
+              </p>
+            </div>
+            <a
+              href={bloggerResolution.postUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] px-6 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold items-center gap-2 transition-colors shadow-lg"
+            >
+              <span>{t(language, 'watchOnBlogger')}</span>
+              <ExternalLink className="w-4 h-4" />
+            </a>
           </div>
-          <div className="space-y-1.5">
-            <h3 className="text-base sm:text-lg font-semibold text-white">
-              {language === 'bn' && episode.titleBn ? episode.titleBn : episode.title}
-            </h3>
-            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-              {bloggerResolution.reason || t(language, 'bloggerFallbackDesc')}
-            </p>
-          </div>
-          <a
-            href={bloggerResolution.postUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-[44px] px-6 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold items-center gap-2 transition-colors shadow-lg"
-          >
-            <span>{t(language, 'watchOnBlogger')}</span>
-            <ExternalLink className="w-4 h-4" />
-          </a>
         </div>
       </div>
     );
@@ -377,9 +486,15 @@ export function EpisodeEmbedPlayer({
 
   if (!effectiveIframeUrl) {
     return (
-      <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-[#121216] border border-white/10 flex flex-col items-center justify-center p-6 text-center">
-        <PlayCircle className="w-10 h-10 text-zinc-500 mb-3" />
-        <p className="text-sm text-zinc-300">Video source is unavailable for this episode.</p>
+      <div className="w-full rounded-2xl bg-[#0b0b0f] border border-white/10 p-3 sm:p-4">
+        <div
+          className={`relative ${
+            aspectMode === 'portrait' ? `${portraitBoxClass} min-h-[360px]` : 'aspect-video w-full'
+          } rounded-xl overflow-hidden bg-[#121216] border border-white/10 flex flex-col items-center justify-center p-6 text-center`}
+        >
+          <PlayCircle className="w-10 h-10 text-zinc-500 mb-3" />
+          <p className="text-sm text-zinc-300">Video source is unavailable for this episode.</p>
+        </div>
       </div>
     );
   }
@@ -388,37 +503,106 @@ export function EpisodeEmbedPlayer({
   const progressPct =
     totalSeconds > 0 ? Math.min(100, Math.round((currentSeconds / totalSeconds) * 100)) : 0;
 
+  const frameDimensionClass = isFullscreen
+    ? aspectMode === 'portrait'
+      ? 'w-full h-full max-w-[min(100vw,calc(100dvh*9/16))] mx-auto aspect-[9/16]'
+      : 'w-full h-full'
+    : bloggerPostUrl
+      ? 'w-full aspect-[4/3] sm:aspect-video min-h-[340px]'
+      : aspectMode === 'portrait'
+        ? portraitBoxClass
+        : 'w-full aspect-video';
+
   return (
     <div className="space-y-2.5">
+      {/* Stage wrapper: keeps the exact same iframe mounted during fullscreen toggle */}
       <div
-        className={`relative w-full rounded-2xl overflow-hidden bg-black border border-white/10 ${
-          bloggerPostUrl ? 'aspect-[4/3] sm:aspect-video min-h-[340px]' : 'aspect-video'
-        }`}
+        ref={playerStageRef}
+        className={
+          isViewportFullscreen
+            ? 'fixed inset-0 z-[9999] h-[100dvh] w-screen bg-black flex items-center justify-center'
+            : isNativeFullscreen
+              ? 'w-full h-full bg-black flex items-center justify-center'
+              : 'relative w-full rounded-2xl overflow-hidden bg-[#070709] border border-white/10 flex items-center justify-center'
+        }
       >
-        {youtubeVideoId && !ytApiUnavailable ? (
-          <div className="w-full h-full">
-            <div id={containerId} className="w-full h-full" />
-          </div>
-        ) : youtubeVideoId ? (
-          <iframe
-            src={`https://www.youtube-nocookie.com/embed/${youtubeVideoId}?rel=0&modestbranding=1&playsinline=1`}
-            title={episode.title}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-            allowFullScreen
-            referrerPolicy="strict-origin-when-cross-origin"
-            className="w-full h-full border-0 bg-black"
-          />
-        ) : (
-          <iframe
-            ref={vimeoIframeRef}
-            src={isVimeo ? buildSafeVimeoEmbedUrl(effectiveIframeUrl) : effectiveIframeUrl}
-            title={episode.title}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-            allowFullScreen
-            referrerPolicy="strict-origin-when-cross-origin"
-            className={`w-full h-full border-0 ${bloggerPostUrl ? 'bg-white' : 'bg-black'}`}
-          />
+        {isFullscreen && (
+          <button
+            type="button"
+            onClick={() => void handleToggleFullscreen()}
+            className="absolute top-3 right-3 z-20 min-h-[38px] px-3 py-1.5 rounded-xl bg-black/75 hover:bg-black/90 border border-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors"
+          >
+            <Minimize2 className="w-4 h-4" />
+            <span>{language === 'bn' ? 'স্বাভাবিক স্ক্রিন' : 'Exit Fullscreen'}</span>
+          </button>
         )}
+
+        <div className={`relative overflow-hidden bg-black ${frameDimensionClass}`}>
+          {youtubeVideoId && !ytApiUnavailable ? (
+            <div className="w-full h-full">
+              <div id={containerId} className="w-full h-full" />
+            </div>
+          ) : youtubeVideoId ? (
+            <iframe
+              src={`https://www.youtube-nocookie.com/embed/${youtubeVideoId}?rel=0&modestbranding=1&playsinline=1`}
+              title={episode.title}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
+              className="w-full h-full border-0 bg-black"
+            />
+          ) : (
+            <iframe
+              ref={vimeoIframeRef}
+              src={isVimeo ? buildSafeVimeoEmbedUrl(effectiveIframeUrl) : effectiveIframeUrl}
+              title={episode.title}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
+              className={`w-full h-full border-0 ${bloggerPostUrl ? 'bg-white' : 'bg-black'}`}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Slim Player Ratio & Fullscreen Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#141418] border border-white/10 px-3 py-2">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setAspectMode('portrait')}
+            className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+              aspectMode === 'portrait'
+                ? 'bg-rose-600/20 border border-rose-500/50 text-rose-200'
+                : 'bg-zinc-900 border border-white/10 text-zinc-400 hover:text-white'
+            }`}
+          >
+            <Smartphone className="w-3.5 h-3.5" />
+            <span>{language === 'bn' ? 'পোর্ট্রেট (9:16)' : 'Portrait (9:16)'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAspectMode('landscape')}
+            className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+              aspectMode === 'landscape'
+                ? 'bg-rose-600/20 border border-rose-500/50 text-rose-200'
+                : 'bg-zinc-900 border border-white/10 text-zinc-400 hover:text-white'
+            }`}
+          >
+            <RectangleHorizontal className="w-3.5 h-3.5" />
+            <span>{language === 'bn' ? 'ল্যান্ডস্কেপ (16:9)' : 'Landscape (16:9)'}</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void handleToggleFullscreen()}
+          className="min-h-[34px] px-3.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+          <span>{language === 'bn' ? 'ফুল স্ক্রিন দেখুন' : 'Full Screen'}</span>
+        </button>
       </div>
 
       {supportsPlaybackTelemetry && totalSeconds > 0 && (
