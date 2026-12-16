@@ -33,6 +33,60 @@ function getDocumentPipApi(): DocumentPictureInPictureApi | null {
   return null;
 }
 
+async function ensureServiceWorkerReady(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
+  try {
+    const existing = await navigator.serviceWorker.getRegistration('/sw.js');
+    if (!existing) {
+      await navigator.serviceWorker.register('/sw.js');
+    }
+    const readyPromise = navigator.serviceWorker.ready;
+    const timeoutPromise = new Promise<null>((resolve) => {
+      window.setTimeout(() => resolve(null), 1500);
+    });
+    const reg = await Promise.race([readyPromise, timeoutPromise]);
+    return reg || (await navigator.serviceWorker.getRegistration()) || null;
+  } catch {
+    return null;
+  }
+}
+
+async function startSwAdCountdown(
+  episodeId: string,
+  durationSeconds: number,
+  language: string,
+): Promise<boolean> {
+  if (typeof window === 'undefined' || !('Notification' in window)) return false;
+  if (Notification.permission !== 'granted') return false;
+  const reg = await ensureServiceWorkerReady();
+  const worker = reg?.active || reg?.waiting || navigator.serviceWorker?.controller;
+  if (!worker) return false;
+  try {
+    worker.postMessage({
+      type: 'START_AD_COUNTDOWN',
+      episodeId,
+      durationSeconds,
+      language,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function cancelSwAdCountdown(episodeId: string): void {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  void navigator.serviceWorker
+    .getRegistration()
+    .then((reg) => {
+      const worker = reg?.active || navigator.serviceWorker.controller;
+      if (worker) {
+        worker.postMessage({ type: 'CANCEL_AD_COUNTDOWN', episodeId });
+      }
+    })
+    .catch(() => {});
+}
+
 function showSafeBrowserNotification(
   title: string,
   body: string,
@@ -60,21 +114,16 @@ function showSafeBrowserNotification(
     // Fallback for Android Chrome / mobile browsers requiring ServiceWorkerRegistration.showNotification
   }
 
-  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-    void navigator.serviceWorker
-      .getRegistration()
-      .then((reg) => {
-        if (!reg) return;
-        return reg.showNotification(title, {
-          body,
-          tag: options.tag,
-          silent: Boolean(options.silent),
-        });
-      })
-      .catch(() => {
-        // Ignore if no service worker registration is active
+  void ensureServiceWorkerReady()
+    .then((reg) => {
+      if (!reg) return;
+      return reg.showNotification(title, {
+        body,
+        tag: options.tag,
+        silent: Boolean(options.silent),
       });
-  }
+    })
+    .catch(() => {});
 }
 
 function playCompletionChime(): void {
@@ -171,6 +220,7 @@ export function UnlockEpisodeModal({
   const pipWindowRef = useRef<Window | null>(null);
   const completionAlertFiredRef = useRef<boolean>(false);
   const lastNotifiedSecRef = useRef<number>(-1);
+  const swCountdownActiveRef = useRef<boolean>(false);
   const captchaInputRef = useRef<HTMLInputElement | null>(null);
 
   const epTitle = language === 'bn' && episode.titleBn ? episode.titleBn : episode.title;
@@ -264,11 +314,13 @@ export function UnlockEpisodeModal({
     accumulatedAwayMsRef.current = 0;
     completionAlertFiredRef.current = false;
     lastNotifiedSecRef.current = -1;
+    swCountdownActiveRef.current = false;
     setIsCurrentlyOnAdTab(false);
     closePipWindow();
   }, [closePipWindow]);
 
   const failVisitEarly = useCallback(() => {
+    cancelSwAdCountdown(episode.id);
     resetAttemptTracking();
     setDirectVisit(null);
     directVisitPromiseRef.current = null;
@@ -283,7 +335,7 @@ export function UnlockEpisodeModal({
           ? 'चेतावनी: 15 सेकंड पूरे होने से पहले ही आप विज्ञापन पेज से वापस आ गए या उसे बंद कर दिया! एपिसोड अनलॉक नहीं हुआ। अनलॉक करने के लिए विज्ञापन फिर से खोलें और पूरे 15 सेकंड वहीं रहें।'
           : 'Warning: You returned or closed the ad page before the 15-second countdown finished. The episode remains locked. Reopen the ad and stay on that page for the full 15 seconds.',
     );
-  }, [language, resetAttemptTracking]);
+  }, [episode.id, language, resetAttemptTracking]);
 
   // 1-Click mandatory browser countdown permission handler
   const handleGrantCountdownPermission = useCallback(async () => {
@@ -297,6 +349,7 @@ export function UnlockEpisodeModal({
     if (Notification.permission === 'granted') {
       setNotifPermission('granted');
       setBrowserTimerConfirmed(true);
+      void ensureServiceWorkerReady();
       return;
     }
 
@@ -311,6 +364,7 @@ export function UnlockEpisodeModal({
       setNotifPermission(result);
       if (result === 'granted') {
         setBrowserTimerConfirmed(true);
+        await ensureServiceWorkerReady();
       }
     } catch {
       // Fallback for webviews where requestPermission throws
@@ -325,41 +379,59 @@ export function UnlockEpisodeModal({
     (pipWin: Window, phase: 'counting' | 'completed', secsLeft: number) => {
       if (pipWin.closed) return;
       const doc = pipWin.document;
+
+      if (!doc.getElementById('natokflix-pip-style')) {
+        const styleEl = doc.createElement('style');
+        styleEl.id = 'natokflix-pip-style';
+        styleEl.textContent = `
+          * { box-sizing: border-box; }
+          html, body { margin: 0; padding: 0; background: #09090B; color: #F4F4F5; font-family: system-ui, -apple-system, sans-serif; user-select: none; }
+          #natokflix-pip-root { min-height: 100vh; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; background: #09090B; }
+          .nf-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+          .nf-brand { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #A1A1AA; }
+          .nf-badge { padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; font-family: ui-monospace, monospace; }
+          .nf-badge-wait { background: rgba(245, 158, 11, 0.18); border: 1px solid rgba(245, 158, 11, 0.45); color: #FCD34D; }
+          .nf-badge-done { background: rgba(16, 185, 129, 0.18); border: 1px solid rgba(16, 185, 129, 0.45); color: #6EE7B7; }
+          .nf-msg { margin: 0; font-size: 12px; line-height: 1.4; color: #E4E4E7; font-weight: 500; }
+          .nf-track { width: 100%; height: 6px; border-radius: 999px; background: #27272A; overflow: hidden; }
+          .nf-fill { height: 100%; transition: width 0.25s ease; }
+          .nf-btn { width: 100%; padding: 8px 12px; border: 0; border-radius: 8px; background: #059669; color: #FFFFFF; font-size: 12px; font-weight: 600; cursor: pointer; }
+          .nf-btn:hover { background: #10B981; }
+        `;
+        doc.head.appendChild(styleEl);
+      }
+
       let root = doc.getElementById('natokflix-pip-root');
       if (!root) {
-        doc.body.className = 'm-0 bg-[#09090B] text-zinc-100 font-sans select-none';
         root = doc.createElement('div');
         root.id = 'natokflix-pip-root';
-        root.className = 'min-h-screen p-3.5 flex flex-col justify-between gap-2.5 bg-[#09090B]';
         doc.body.appendChild(root);
       }
 
       root.replaceChildren();
 
       const header = doc.createElement('div');
-      header.className = 'flex items-center justify-between gap-2';
+      header.className = 'nf-header';
 
       const brand = doc.createElement('span');
-      brand.className = 'text-[11px] font-semibold tracking-wide uppercase text-zinc-400';
+      brand.className = 'nf-brand';
       brand.textContent = 'NatokFlix · Ad Timer';
       header.appendChild(brand);
 
       const badge = doc.createElement('span');
       if (phase === 'completed') {
-        badge.className =
-          'px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold';
+        badge.className = 'nf-badge nf-badge-done';
         badge.textContent =
           language === 'bn' ? 'সম্পন্ন ✓' : language === 'hi' ? 'पूर्ण ✓' : 'Done ✓';
       } else {
-        badge.className =
-          'px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-semibold font-mono';
+        badge.className = 'nf-badge nf-badge-wait';
         badge.textContent = `${secsLeft}s`;
       }
       header.appendChild(badge);
       root.appendChild(header);
 
       const msg = doc.createElement('p');
-      msg.className = 'text-xs leading-snug text-zinc-200 font-medium';
+      msg.className = 'nf-msg';
       msg.textContent =
         phase === 'completed'
           ? language === 'bn'
@@ -375,15 +447,14 @@ export function UnlockEpisodeModal({
       root.appendChild(msg);
 
       const barTrack = doc.createElement('div');
-      barTrack.className = 'w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden';
+      barTrack.className = 'nf-track';
       const barFill = doc.createElement('div');
       const pct = Math.min(
         100,
         Math.max(0, Math.round(((REQUIRED_AD_WAIT_SECONDS - secsLeft) / REQUIRED_AD_WAIT_SECONDS) * 100)),
       );
-      barFill.className = `h-full transition-all duration-300 ${
-        phase === 'completed' ? 'bg-emerald-500' : 'bg-rose-600'
-      }`;
+      barFill.className = 'nf-fill';
+      barFill.style.background = phase === 'completed' ? '#10B981' : '#E11D48';
       barFill.style.width = `${phase === 'completed' ? 100 : pct}%`;
       barTrack.appendChild(barFill);
       root.appendChild(barTrack);
@@ -391,8 +462,7 @@ export function UnlockEpisodeModal({
       if (phase === 'completed') {
         const btn = doc.createElement('button');
         btn.type = 'button';
-        btn.className =
-          'w-full py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer';
+        btn.className = 'nf-btn';
         btn.textContent =
           language === 'bn'
             ? 'ক্যাপচা পূরণ করতে ফিরে যান'
@@ -435,9 +505,15 @@ export function UnlockEpisodeModal({
       accumulatedAwayMsRef.current = 0;
       completionAlertFiredRef.current = false;
       lastNotifiedSecRef.current = -1;
+      swCountdownActiveRef.current = false;
       setIsCurrentlyOnAdTab(false);
       setRemainingSeconds(REQUIRED_AD_WAIT_SECONDS);
       setDirectVisitPhase('counting');
+
+      // Start background Service Worker notification countdown immediately so mobile & desktop stay updated while viewing the ad tab
+      void startSwAdCountdown(episode.id, REQUIRED_AD_WAIT_SECONDS, language).then((started) => {
+        swCountdownActiveRef.current = started;
+      });
 
       // Open floating Always-On-Top Countdown Widget (Chrome/Edge Desktop Document PiP) synchronously on user click
       const pipApi = getDocumentPipApi();
@@ -445,13 +521,6 @@ export function UnlockEpisodeModal({
         void pipApi
           .requestWindow({ width: 320, height: 162 })
           .then((pipWin) => {
-            document.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => {
-              try {
-                pipWin.document.head.appendChild(node.cloneNode(true));
-              } catch {
-                // Skip cross-origin stylesheet clone errors if any
-              }
-            });
             pipWindowRef.current = pipWin;
             setPipActive(true);
             renderPipContent(pipWin, 'counting', REQUIRED_AD_WAIT_SECONDS);
@@ -463,7 +532,7 @@ export function UnlockEpisodeModal({
             });
           })
           .catch(() => {
-            // Unsupported or blocked PiP falls back cleanly to browser notifications + tab title
+            // Unsupported or blocked PiP falls back cleanly to Service Worker notifications + tab title
           });
       }
 
@@ -575,6 +644,11 @@ export function UnlockEpisodeModal({
     window.addEventListener('blur', onVisibilityOrBlur);
     window.addEventListener('focus', onFocus);
 
+    evaluateState(false);
+    const immediateCheck = window.setTimeout(() => {
+      evaluateState(false);
+    }, 80);
+
     const timer = window.setInterval(() => {
       evaluateState(false);
     }, 250);
@@ -583,6 +657,7 @@ export function UnlockEpisodeModal({
       document.removeEventListener('visibilitychange', onVisibilityOrBlur);
       window.removeEventListener('blur', onVisibilityOrBlur);
       window.removeEventListener('focus', onFocus);
+      window.clearTimeout(immediateCheck);
       window.clearInterval(timer);
     };
   }, [directVisitPhase, failVisitEarly]);
@@ -594,13 +669,15 @@ export function UnlockEpisodeModal({
       renderPipContent(pipWin, directVisitPhase, remainingSeconds);
     }
 
-    // Live browser countdown notification while user is on the Ad tab
+    // Fallback page-driven notification countdown when Service Worker is unavailable
     if (
       directVisitPhase === 'counting' &&
       isCurrentlyOnAdTab &&
+      !swCountdownActiveRef.current &&
       remainingSeconds > 0 &&
       lastNotifiedSecRef.current !== remainingSeconds
     ) {
+      const isInitialNotif = lastNotifiedSecRef.current === -1;
       lastNotifiedSecRef.current = remainingSeconds;
       showSafeBrowserNotification(
         language === 'bn'
@@ -615,7 +692,7 @@ export function UnlockEpisodeModal({
             : 'Stay on the ad page until countdown finishes...',
         {
           tag: `natokflix-ad-countdown-${episode.id}`,
-          silent: true,
+          silent: !isInitialNotif,
         },
       );
     }
@@ -630,25 +707,27 @@ export function UnlockEpisodeModal({
           // Ignore vibrate restrictions
         }
       }
-      showSafeBrowserNotification(
-        language === 'bn'
-          ? '✓ ১৫ সেকেন্ড শেষ! ক্যাপচা পূরণ করুন'
-          : language === 'hi'
-            ? '✓ 15 सेकंड पूरे! कैप्चा भरें'
-            : '✓ 15s Complete! Solve Captcha',
-        language === 'bn'
-          ? 'এখানে ট্যাপ করে ফিরে যান এবং যোগফল ক্যাপচা পূরণ করে ভিডিও দেখুন।'
-          : language === 'hi'
-            ? 'यहाँ टैप करके वापस जाएं और जोड़ कैप्चा भरकर वीडियो देखें।'
-            : 'Tap to return and solve the sum captcha to unlock your episode.',
-        {
-          tag: `natokflix-ad-countdown-${episode.id}`,
-          silent: false,
-          onClick: () => {
-            window.focus();
+      if (!swCountdownActiveRef.current) {
+        showSafeBrowserNotification(
+          language === 'bn'
+            ? '✓ ১৫ সেকেন্ড শেষ! ক্যাপচা পূরণ করুন'
+            : language === 'hi'
+              ? '✓ 15 सेकंड पूरे! कैप्चा भरें'
+              : '✓ 15s Complete! Solve Captcha',
+          language === 'bn'
+            ? 'এখানে ট্যাপ করে ফিরে যান এবং যোগফল ক্যাপচা পূরণ করে ভিডিও দেখুন।'
+            : language === 'hi'
+              ? 'यहाँ टैप करके वापस जाएं और जोड़ कैप्चा भरकर वीडियो देखें।'
+              : 'Tap to return and solve the sum captcha to unlock your episode.',
+          {
+            tag: `natokflix-ad-countdown-${episode.id}`,
+            silent: false,
+            onClick: () => {
+              window.focus();
+            },
           },
-        },
-      );
+        );
+      }
     }
   }, [
     directVisitPhase,
@@ -705,9 +784,10 @@ export function UnlockEpisodeModal({
         document.title = originalTitleRef.current;
         originalTitleRef.current = null;
       }
+      cancelSwAdCountdown(episode.id);
       closePipWindow();
     };
-  }, [closePipWindow]);
+  }, [closePipWindow, episode.id]);
 
   const handleSubmitCaptchaAndUnlock = useCallback(
     async (e?: React.FormEvent) => {
@@ -798,6 +878,7 @@ export function UnlockEpisodeModal({
           verifiedProvider: data.verifiedProvider || 'adsterra-direct',
         });
 
+        cancelSwAdCountdown(episode.id);
         closePipWindow();
         setUnlockSucceeded(true);
         onUnlocked();
