@@ -316,7 +316,7 @@ export interface DirectVisitTokenClaims {
 }
 
 const DIRECT_VISIT_TTL_MS = 10 * 60 * 1000;
-const DIRECT_VISIT_MIN_WAIT_MS = 29000;
+const DIRECT_VISIT_MIN_WAIT_MS = 14000;
 
 export function createDirectAdVisitToken(input: {
   dramaId: string;
@@ -338,7 +338,7 @@ export function createDirectAdVisitToken(input: {
   const sig = signPayload(encoded, UNLOCK_TOKEN_SECRET);
   return {
     visitToken: `${encoded}.${sig}`,
-    minWaitSeconds: 30,
+    minWaitSeconds: 15,
     expiresAt: claims.exp,
   };
 }

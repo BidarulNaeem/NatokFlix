@@ -75,7 +75,7 @@ interface DirectVisitState {
   expiresAt: number;
 }
 
-const REQUIRED_AD_WAIT_SECONDS = 30;
+const REQUIRED_AD_WAIT_SECONDS = 15;
 const REQUIRED_AD_WAIT_MS = REQUIRED_AD_WAIT_SECONDS * 1000;
 
 export function UnlockEpisodeModal({
@@ -214,10 +214,10 @@ export function UnlockEpisodeModal({
     setRemainingSeconds(REQUIRED_AD_WAIT_SECONDS);
     setEarlyClosedWarning(
       language === 'bn'
-        ? 'সতর্কবার্তা: ৩০ সেকেন্ড পূর্ণ হওয়ার আগেই আপনি বিজ্ঞাপনের পেজ থেকে ফিরে এসেছেন বা কেটে দিয়েছেন! ভিডিও আনলক হয়নি। আনলক করতে পুনরায় বিজ্ঞাপনে গিয়ে পুরো ৩০ সেকেন্ড সেখানে অবস্থান করুন।'
+        ? 'সতর্কবার্তা: ১৫ সেকেন্ড পূর্ণ হওয়ার আগেই আপনি বিজ্ঞাপনের পেজ থেকে ফিরে এসেছেন বা কেটে দিয়েছেন! ভিডিও আনলক হয়নি। আনলক করতে পুনরায় বিজ্ঞাপনে গিয়ে পুরো ১৫ সেকেন্ড সেখানে অবস্থান করুন।'
         : language === 'hi'
-          ? 'चेतावनी: 30 सेकंड पूरे होने से पहले ही आप विज्ञापन पेज से वापस आ गए या उसे बंद कर दिया! एपिसोड अनलॉक नहीं हुआ। अनलॉक करने के लिए विज्ञापन फिर से खोलें और पूरे 30 सेकंड वहीं रहें।'
-          : 'Warning: You returned or closed the ad page before the 30-second countdown finished. The episode remains locked. Reopen the ad and stay on that page for the full 30 seconds.',
+          ? 'चेतावनी: 15 सेकंड पूरे होने से पहले ही आप विज्ञापन पेज से वापस आ गए या उसे बंद कर दिया! एपिसोड अनलॉक नहीं हुआ। अनलॉक करने के लिए विज्ञापन फिर से खोलें और पूरे 15 सेकंड वहीं रहें।'
+          : 'Warning: You returned or closed the ad page before the 15-second countdown finished. The episode remains locked. Reopen the ad and stay on that page for the full 15 seconds.',
     );
   }, [language, resetAttemptTracking]);
 
@@ -273,10 +273,10 @@ export function UnlockEpisodeModal({
       msg.textContent =
         phase === 'completed'
           ? language === 'bn'
-            ? '৩০ সেকেন্ড শেষ! এখন NatokFlix ট্যাবে গিয়ে "কন্টিনিউ" ক্লিক করুন।'
+            ? '১৫ সেকেন্ড শেষ! এখন NatokFlix ট্যাবে গিয়ে "কন্টিনিউ" ক্লিক করুন।'
             : language === 'hi'
-              ? '30 सेकंड पूरे हो गए! अब NatokFlix पर लौटकर "जारी रखें" पर क्लिक करें।'
-              : '30 seconds complete! Return to NatokFlix and click Continue.'
+              ? '15 सेकंड पूरे हो गए! अब NatokFlix पर लौटकर "जारी रखें" पर क्लिक करें।'
+              : '15 seconds complete! Return to NatokFlix and click Continue.'
           : language === 'bn'
             ? `বিজ্ঞাপন দেখুন: আর ${secsLeft} সেকেন্ড বাকি...`
             : language === 'hi'
@@ -512,10 +512,10 @@ export function UnlockEpisodeModal({
         try {
           const notif = new Notification(
             language === 'bn'
-              ? 'NatokFlix — ৩০ সেকেন্ড সম্পন্ন!'
+              ? 'NatokFlix — ১৫ সেকেন্ড সম্পন্ন!'
               : language === 'hi'
-                ? 'NatokFlix — 30 सेकंड पूरे!'
-                : 'NatokFlix — 30s Complete!',
+                ? 'NatokFlix — 15 सेकंड पूरे!'
+                : 'NatokFlix — 15s Complete!',
             {
               body:
                 language === 'bn'
@@ -561,10 +561,10 @@ export function UnlockEpisodeModal({
     } else if (directVisitPhase === 'completed') {
       document.title =
         language === 'bn'
-          ? '✓ ৩০ সেকেন্ড সম্পন্ন — ভিডিও আনলক করুন'
+          ? '✓ ১৫ সেকেন্ড সম্পন্ন — ভিডিও আনলক করুন'
           : language === 'hi'
-            ? '✓ 30 सेकंड पूरे — अनलॉक करें'
-            : '✓ 30s Complete — Click Continue';
+            ? '✓ 15 सेकंड पूरे — अनलॉक करें'
+            : '✓ 15s Complete — Click Continue';
     }
   }, [directVisitPhase, language, remainingSeconds]);
 
@@ -879,10 +879,10 @@ export function UnlockEpisodeModal({
                       ? 'विज्ञापन पेज पर बिताया गया समय गिना जा रहा है...'
                       : 'Counting time spent on the sponsored ad page...'
                   : language === 'bn'
-                    ? 'বিজ্ঞাপনের পেজটি নতুন ট্যাবে খুলেছে। টাইমার চালু রাখতে ও আনলক করতে পুরো ৩০ সেকেন্ড ওই বিজ্ঞাপনের পেজেই থাকুন — ৩০ সেকেন্ডের আগে ফিরে এলে বা কেটে দিলে আনলক হবে না।'
+                    ? 'বিজ্ঞাপনের পেজটি নতুন ট্যাবে খুলেছে। টাইমার চালু রাখতে ও আনলক করতে পুরো ১৫ সেকেন্ড ওই বিজ্ঞাপনের পেজেই থাকুন — ১৫ সেকেন্ডের আগে ফিরে এলে বা কেটে দিলে আনলক হবে না।'
                     : language === 'hi'
-                      ? 'विज्ञापन नए टैब में खुला है। अनलॉक करने के लिए पूरे 30 सेकंड उसी विज्ञापन पेज पर बने रहें — 30 सेकंड से पहले वापस आने या बंद करने पर अनलॉक रद्द हो जाएगा।'
-                      : 'The ad opened in a new tab. Stay on that ad page for the full 30 seconds for the countdown to complete — returning before 30 seconds cancels unlock.'}
+                      ? 'विज्ञापन नए टैब में खुला है। अनलॉक करने के लिए पूरे 15 सेकंड उसी विज्ञापन पेज पर बने रहें — 15 सेकंड से पहले वापस आने या बंद करने पर अनलॉक रद्द हो जाएगा।'
+                      : 'The ad opened in a new tab. Stay on that ad page for the full 15 seconds for the countdown to complete — returning before 15 seconds cancels unlock.'}
               </p>
 
               {pipActive && (
@@ -933,10 +933,10 @@ export function UnlockEpisodeModal({
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>
                   {language === 'bn'
-                    ? '৩০ সেকেন্ড ভিজিট সফলভাবে সম্পন্ন হয়েছে!'
+                    ? '১৫ সেকেন্ড ভিজিট সফলভাবে সম্পন্ন হয়েছে!'
                     : language === 'hi'
-                      ? '30 सेकंड का विज्ञापन सफलतापूर्वक पूरा हुआ!'
-                      : '30-second ad visit verified!'}
+                      ? '15 सेकंड का विज्ञापन सफलतापूर्वक पूरा हुआ!'
+                      : '15-second ad visit verified!'}
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
@@ -983,10 +983,10 @@ export function UnlockEpisodeModal({
           <>
             <p className="text-sm text-zinc-300 leading-relaxed">
               {language === 'bn'
-                ? 'নিচের বাটনে ক্লিক করলে সরাসরি বিজ্ঞাপনের লিংকটি ওপেন হবে। ভিডিও আনলক করতে সেই বিজ্ঞাপনের পেজে পুরো ৩০ সেকেন্ড অবস্থান করা বাধ্যতামূলক। ৩০ সেকেন্ড শেষ হলে ফিরে এসে "কন্টিনিউ" ক্লিক করলেই ভিডিও চালু হবে।'
+                ? 'নিচের বাটনে ক্লিক করলে সরাসরি বিজ্ঞাপনের লিংকটি ওপেন হবে। ভিডিও আনলক করতে সেই বিজ্ঞাপনের পেজে পুরো ১৫ সেকেন্ড অবস্থান করা বাধ্যতামূলক। ১৫ সেকেন্ড শেষ হলে ফিরে এসে "কন্টিনিউ" ক্লিক করলেই ভিডিও চালু হবে।'
                 : language === 'hi'
-                  ? 'नीचे दिए गए बटन पर क्लिक करने पर विज्ञापन लिंक सीधे खुलेगा। वीडियो अनलॉक करने के लिए उस विज्ञापन पेज पर पूरे 30 सेकंड रहना अनिवार्य है। 30 सेकंड पूरे होने पर वापस आकर "जारी रखें" क्लिक करें।'
-                  : 'Click below to open the sponsored link directly. Staying on that ad page for a full 30 seconds is required — once 30 seconds complete, return here and click Continue to watch.'}
+                  ? 'नीचे दिए गए बटन पर क्लिक करने पर विज्ञापन लिंक सीधे खुलेगा। वीडियो अनलॉक करने के लिए उस विज्ञापन पेज पर पूरे 15 सेकंड रहना अनिवार्य है। 15 सेकंड पूरे होने पर वापस आकर "जारी रखें" क्लिक करें।'
+                  : 'Click below to open the sponsored link directly. Staying on that ad page for a full 15 seconds is required — once 15 seconds complete, return here and click Continue to watch.'}
             </p>
 
             {prefersDirectVisit && notifPermission === 'default' && (
@@ -999,10 +999,10 @@ export function UnlockEpisodeModal({
                   <Bell className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   <span>
                     {language === 'bn'
-                      ? '৩০ সেকেন্ড শেষ হলে নোটিফিকেশন এলার্ট পেতে এখানে ট্যাপ করুন (ঐচ্ছিক)'
+                      ? '১৫ সেকেন্ড শেষ হলে নোটিফিকেশন এলার্ট পেতে এখানে ট্যাপ করুন (ঐচ্ছিক)'
                       : language === 'hi'
-                        ? '30 सेकंड पूरे होने पर नोटिफिकेशन अलर्ट पाने के लिए यहाँ टैप करें (वैकल्पिक)'
-                        : 'Tap here to enable a 30s completion alert notification (optional)'}
+                        ? '15 सेकंड पूरे होने पर नोटिफिकेशन अलर्ट पाने के लिए यहाँ टैप करें (वैकल्पिक)'
+                        : 'Tap here to enable a 15s completion alert notification (optional)'}
                   </span>
                 </span>
                 <span className="text-[11px] text-amber-300 font-medium shrink-0">

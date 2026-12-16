@@ -514,7 +514,7 @@ export function EpisodeFormModal({
                 className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#141418] border border-white/10 text-xs sm:text-sm text-white font-mono-tabular"
               />
               <span className="block text-[11px] text-zinc-400">
-                দর্শক এই লক করা এপিসোডে ক্লিক করলে সরাসরি এই Adsterra লিংকটি ওপেন হবে এবং ৩০ সেকেন্ড ভিজিটের পর এপিসোড আনলক হবে।
+                দর্শক এই লক করা এপিসোডে ক্লিক করলে সরাসরি এই Adsterra লিংকটি ওপেন হবে এবং ১৫ সেকেন্ড ভিজিটের পর এপিসোড আনলক হবে।
               </span>
             </label>
 

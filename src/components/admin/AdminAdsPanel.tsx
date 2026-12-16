@@ -191,7 +191,7 @@ export function AdminAdsPanel({
               provider: 's2s-partner',
               campaignIdentifier: '',
               destinationUrl: 'https://',
-              rewardDurationSeconds: 30,
+              rewardDurationSeconds: 15,
               isActive: true,
             });
           }}
@@ -431,7 +431,7 @@ export function AdminAdsPanel({
                   onChange={(e) =>
                     setEditing({
                       ...editing,
-                      rewardDurationSeconds: Number(e.target.value) || 30,
+                      rewardDurationSeconds: Number(e.target.value) || 15,
                     })
                   }
                   className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#09090B] border border-white/10 text-sm text-white font-mono-tabular"
