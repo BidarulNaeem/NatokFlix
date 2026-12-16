@@ -7,6 +7,7 @@ import {
   Minimize2,
   PlayCircle,
   RectangleHorizontal,
+  ShieldAlert,
   Smartphone,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
@@ -130,6 +131,7 @@ export function EpisodeEmbedPlayer({
   const [aspectMode, setAspectMode] = useState<'portrait' | 'landscape'>('portrait');
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
   const [isViewportFullscreen, setIsViewportFullscreen] = useState(false);
+  const [blackoutActive, setBlackoutActive] = useState(false);
 
   const directEmbed = resolveEpisodeEmbed(episode);
   const bloggerPostUrl = directEmbed ? '' : (episode.bloggerPostUrl || '').trim();
@@ -212,6 +214,82 @@ export function EpisodeEmbedPlayer({
     }
     setIsViewportFullscreen(true);
   }, [isFullscreen, isNativeFullscreen]);
+
+  // Reset blackout cleanly when switching episodes
+  useEffect(() => {
+    setBlackoutActive(false);
+  }, [episode.id]);
+
+  // Web anti-capture blackout shield on tab switch, app switch, focus loss outside iframe, or screenshot hotkeys
+  useEffect(() => {
+    if (isLocked) {
+      setBlackoutActive(false);
+      return;
+    }
+
+    let blurTimer: number | null = null;
+
+    const triggerBlackout = () => {
+      setBlackoutActive(true);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        triggerBlackout();
+      }
+    };
+
+    const onPageHide = () => {
+      triggerBlackout();
+    };
+
+    const onWindowBlur = () => {
+      if (blurTimer) window.clearTimeout(blurTimer);
+      blurTimer = window.setTimeout(() => {
+        if (document.hidden) {
+          triggerBlackout();
+          return;
+        }
+        const activeEl = document.activeElement;
+        const ytHolder = document.getElementById(containerId);
+        const tappedInsidePlayerIframe =
+          activeEl === vimeoIframeRef.current ||
+          (activeEl instanceof HTMLIFrameElement &&
+            (ytHolder?.contains(activeEl) || playerStageRef.current?.contains(activeEl)));
+        if (!tappedInsidePlayerIframe && !document.hasFocus()) {
+          triggerBlackout();
+        }
+      }, 60);
+    };
+
+    const onKeyDetect = (e: KeyboardEvent) => {
+      const keyLower = e.key.toLowerCase();
+      const isPrintScreen = e.key === 'PrintScreen' || keyLower === 'printscreen';
+      const isPrintShortcut = (e.ctrlKey || e.metaKey) && keyLower === 'p';
+      const isSnipShortcut =
+        (e.ctrlKey || e.metaKey) && e.shiftKey && ['s', '3', '4', '5'].includes(keyLower);
+
+      if (isPrintScreen || isPrintShortcut || isSnipShortcut) {
+        e.preventDefault();
+        triggerBlackout();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('keydown', onKeyDetect);
+    window.addEventListener('keyup', onKeyDetect);
+
+    return () => {
+      if (blurTimer) window.clearTimeout(blurTimer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('keydown', onKeyDetect);
+      window.removeEventListener('keyup', onKeyDetect);
+    };
+  }, [containerId, isLocked]);
 
   // Resolve Blogger post video cleanly on the server only for legacy Blogger episodes
   useEffect(() => {
@@ -518,15 +596,17 @@ export function EpisodeEmbedPlayer({
       {/* Stage wrapper: keeps the exact same iframe mounted during fullscreen toggle */}
       <div
         ref={playerStageRef}
-        className={
+        onContextMenu={(e) => e.preventDefault()}
+        onDragStart={(e) => e.preventDefault()}
+        className={`select-none ${
           isViewportFullscreen
             ? 'fixed inset-0 z-[9999] h-[100dvh] w-screen bg-black flex items-center justify-center'
             : isNativeFullscreen
               ? 'w-full h-full bg-black flex items-center justify-center'
               : 'relative w-full rounded-2xl overflow-hidden bg-[#070709] border border-white/10 flex items-center justify-center'
-        }
+        }`}
       >
-        {isFullscreen && (
+        {isFullscreen && !blackoutActive && (
           <button
             type="button"
             onClick={() => void handleToggleFullscreen()}
@@ -537,7 +617,36 @@ export function EpisodeEmbedPlayer({
           </button>
         )}
 
-        <div className={`relative overflow-hidden bg-black ${frameDimensionClass}`}>
+        {blackoutActive && (
+          <div className="absolute inset-0 z-30 bg-black flex flex-col items-center justify-center p-6 text-center select-none">
+            <div className="w-14 h-14 rounded-full bg-rose-600/15 border border-rose-500/40 flex items-center justify-center mb-4">
+              <ShieldAlert className="w-6 h-6 text-rose-400" />
+            </div>
+            <h3 className="text-base sm:text-lg font-semibold text-white">
+              {language === 'bn'
+                ? 'স্ক্রিন সুরক্ষা সক্রিয় — ভিডিও আড়াল করা হয়েছে'
+                : 'Screen Protection Active'}
+            </h3>
+            <p className="text-xs sm:text-sm text-zinc-400 max-w-sm mt-2 leading-relaxed">
+              {language === 'bn'
+                ? 'অ্যাপ বা ট্যাব পরিবর্তন কিংবা স্ক্রিন ক্যাপচার শনাক্ত হওয়ায় ভিডিওটি কালো স্ক্রিনে আড়াল করা হয়েছে। পুনরায় দেখতে নিচে ট্যাপ করুন।'
+                : 'Video was hidden on a black screen due to focus loss or capture protection. Tap below to resume viewing.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setBlackoutActive(false)}
+              className="mt-5 min-h-[42px] px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-semibold transition-colors"
+            >
+              {language === 'bn' ? 'পুনরায় ভিডিও দেখুন' : 'Tap to Resume Video'}
+            </button>
+          </div>
+        )}
+
+        <div
+          className={`relative overflow-hidden bg-black ${frameDimensionClass} ${
+            blackoutActive ? 'opacity-0 pointer-events-none' : 'opacity-100'
+          }`}
+        >
           {youtubeVideoId && !ytApiUnavailable ? (
             <div className="w-full h-full">
               <div id={containerId} className="w-full h-full" />
