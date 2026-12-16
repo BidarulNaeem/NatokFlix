@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowRight,
+  Bell,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -16,6 +17,48 @@ import { auth } from '../lib/firebase';
 import { t } from '../lib/i18n';
 import { isSafeExternalHttpUrl } from '../lib/validation';
 import type { AdCampaign, Episode } from '../types/drama';
+
+interface DocumentPictureInPictureApi {
+  requestWindow: (options?: { width?: number; height?: number }) => Promise<Window>;
+}
+
+function getDocumentPipApi(): DocumentPictureInPictureApi | null {
+  if (typeof window === 'undefined') return null;
+  const candidate = (window as unknown as { documentPictureInPicture?: DocumentPictureInPictureApi })
+    .documentPictureInPicture;
+  if (candidate && typeof candidate.requestWindow === 'function') {
+    return candidate;
+  }
+  return null;
+}
+
+function playCompletionChime(): void {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    [587.33, 880].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+      gain.gain.setValueAtTime(0.08, now + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.25);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.14);
+      osc.stop(now + idx * 0.14 + 0.26);
+    });
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 800);
+  } catch {
+    // Audio playback may be restricted in background tab
+  }
+}
 
 interface AdSessionState {
   sessionId: string;
@@ -60,12 +103,18 @@ export function UnlockEpisodeModal({
   const [earlyClosedWarning, setEarlyClosedWarning] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [unlockSucceeded, setUnlockSucceeded] = useState(false);
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
+  );
+  const [pipActive, setPipActive] = useState(false);
 
   const clickedAtRef = useRef<number>(0);
   const wentToAdTabRef = useRef<boolean>(false);
   const awaySinceRef = useRef<number | null>(null);
   const accumulatedAwayMsRef = useRef<number>(0);
   const directVisitPromiseRef = useRef<Promise<DirectVisitState | null> | null>(null);
+  const pipWindowRef = useRef<Window | null>(null);
+  const completionAlertFiredRef = useRef<boolean>(false);
 
   const epTitle = language === 'bn' && episode.titleBn ? episode.titleBn : episode.title;
 
@@ -134,13 +183,28 @@ export function UnlockEpisodeModal({
     };
   }, [campaign, episode.dramaId, episode.id, safeCampaignUrl, safeEpisodeDirectLink, viewerSessionKey]);
 
+  const closePipWindow = useCallback(() => {
+    const pipWin = pipWindowRef.current;
+    pipWindowRef.current = null;
+    setPipActive(false);
+    if (pipWin && !pipWin.closed) {
+      try {
+        pipWin.close();
+      } catch {
+        // Ignore close errors
+      }
+    }
+  }, []);
+
   const resetAttemptTracking = useCallback(() => {
     clickedAtRef.current = 0;
     wentToAdTabRef.current = false;
     awaySinceRef.current = null;
     accumulatedAwayMsRef.current = 0;
+    completionAlertFiredRef.current = false;
     setIsCurrentlyOnAdTab(false);
-  }, []);
+    closePipWindow();
+  }, [closePipWindow]);
 
   const failVisitEarly = useCallback(() => {
     resetAttemptTracking();
@@ -155,6 +219,98 @@ export function UnlockEpisodeModal({
     );
   }, [language, resetAttemptTracking]);
 
+  const handleEnableNotifications = useCallback(async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    try {
+      const result = await Notification.requestPermission();
+      setNotifPermission(result);
+    } catch {
+      // Ignore permission rejection
+    }
+  }, []);
+
+  const renderPipContent = useCallback(
+    (pipWin: Window, phase: 'counting' | 'completed', secsLeft: number) => {
+      if (pipWin.closed) return;
+      const doc = pipWin.document;
+      let root = doc.getElementById('natokflix-pip-root');
+      if (!root) {
+        doc.body.className = 'm-0 bg-[#09090B] text-zinc-100 font-sans select-none';
+        root = doc.createElement('div');
+        root.id = 'natokflix-pip-root';
+        root.className = 'min-h-screen p-3.5 flex flex-col justify-between gap-2.5 bg-[#09090B]';
+        doc.body.appendChild(root);
+      }
+
+      root.replaceChildren();
+
+      const header = doc.createElement('div');
+      header.className = 'flex items-center justify-between gap-2';
+
+      const brand = doc.createElement('span');
+      brand.className = 'text-[11px] font-semibold tracking-wide uppercase text-zinc-400';
+      brand.textContent = 'NatokFlix · Ad Timer';
+      header.appendChild(brand);
+
+      const badge = doc.createElement('span');
+      if (phase === 'completed') {
+        badge.className =
+          'px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold';
+        badge.textContent = language === 'bn' ? 'সম্পন্ন ✓' : 'Done ✓';
+      } else {
+        badge.className =
+          'px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-semibold font-mono';
+        badge.textContent = `${secsLeft}s`;
+      }
+      header.appendChild(badge);
+      root.appendChild(header);
+
+      const msg = doc.createElement('p');
+      msg.className = 'text-xs leading-snug text-zinc-200 font-medium';
+      msg.textContent =
+        phase === 'completed'
+          ? language === 'bn'
+            ? '৩০ সেকেন্ড শেষ! এখন NatokFlix ট্যাবে গিয়ে "কন্টিনিউ" ক্লিক করুন।'
+            : '30 seconds complete! Return to NatokFlix and click Continue.'
+          : language === 'bn'
+            ? `বিজ্ঞাপন দেখুন: আর ${secsLeft} সেকেন্ড বাকি...`
+            : `Keep viewing ad: ${secsLeft}s remaining...`;
+      root.appendChild(msg);
+
+      const barTrack = doc.createElement('div');
+      barTrack.className = 'w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden';
+      const barFill = doc.createElement('div');
+      const pct = Math.min(
+        100,
+        Math.max(0, Math.round(((REQUIRED_AD_WAIT_SECONDS - secsLeft) / REQUIRED_AD_WAIT_SECONDS) * 100)),
+      );
+      barFill.className = `h-full transition-all duration-300 ${
+        phase === 'completed' ? 'bg-emerald-500' : 'bg-rose-600'
+      }`;
+      barFill.style.width = `${phase === 'completed' ? 100 : pct}%`;
+      barTrack.appendChild(barFill);
+      root.appendChild(barTrack);
+
+      if (phase === 'completed') {
+        const btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.className =
+          'w-full py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer';
+        btn.textContent = language === 'bn' ? 'NatokFlix-এ ফিরে যান' : 'Return to NatokFlix';
+        btn.onclick = () => {
+          try {
+            window.focus();
+          } catch {
+            // Ignore focus restrictions
+          }
+          closePipWindow();
+        };
+        root.appendChild(btn);
+      }
+    },
+    [closePipWindow, language],
+  );
+
   // Triggered natively on <a target="_blank"> click so the exact direct link opens as a real page
   const handleStartDirectAdVisit = useCallback(() => {
     if (!destinationUrl) return;
@@ -162,14 +318,44 @@ export function UnlockEpisodeModal({
     setEarlyClosedWarning(null);
     setVerifyingDirect(false);
     setDirectVisit(null);
+    closePipWindow();
 
     clickedAtRef.current = Date.now();
     wentToAdTabRef.current = false;
     awaySinceRef.current = null;
     accumulatedAwayMsRef.current = 0;
+    completionAlertFiredRef.current = false;
     setIsCurrentlyOnAdTab(false);
     setRemainingSeconds(REQUIRED_AD_WAIT_SECONDS);
     setDirectVisitPhase('counting');
+
+    // Open floating Always-On-Top Countdown Widget (Chrome/Edge Desktop Document PiP) synchronously on user click
+    const pipApi = getDocumentPipApi();
+    if (pipApi) {
+      void pipApi
+        .requestWindow({ width: 320, height: 158 })
+        .then((pipWin) => {
+          document.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => {
+            try {
+              pipWin.document.head.appendChild(node.cloneNode(true));
+            } catch {
+              // Skip cross-origin stylesheet clone errors if any
+            }
+          });
+          pipWindowRef.current = pipWin;
+          setPipActive(true);
+          renderPipContent(pipWin, 'counting', REQUIRED_AD_WAIT_SECONDS);
+          pipWin.addEventListener('pagehide', () => {
+            if (pipWindowRef.current === pipWin) {
+              pipWindowRef.current = null;
+              setPipActive(false);
+            }
+          });
+        })
+        .catch(() => {
+          // Unsupported or blocked PiP falls back cleanly to tab title + notifications
+        });
+    }
 
     const tokenPromise = (async (): Promise<DirectVisitState | null> => {
       try {
@@ -203,7 +389,15 @@ export function UnlockEpisodeModal({
     })();
 
     directVisitPromiseRef.current = tokenPromise;
-  }, [destinationUrl, episode.dramaId, episode.id, resetAttemptTracking, viewerSessionKey]);
+  }, [
+    closePipWindow,
+    destinationUrl,
+    episode.dramaId,
+    episode.id,
+    renderPipContent,
+    resetAttemptTracking,
+    viewerSessionKey,
+  ]);
 
   // Track time actually spent away on the opened Adsterra page (visibility + focus)
   useEffect(() => {
@@ -245,8 +439,8 @@ export function UnlockEpisodeModal({
         isFocusReturnEvent &&
         !awayNow &&
         wentToAdTabRef.current &&
-        now - clickedAtRef.current >= 1800 &&
-        totalAwayMs >= 1200
+        now - clickedAtRef.current >= 2500 &&
+        totalAwayMs >= 1500
       ) {
         failVisitEarly();
         return;
@@ -279,6 +473,51 @@ export function UnlockEpisodeModal({
       window.clearInterval(timer);
     };
   }, [directVisitPhase, failVisitEarly]);
+
+  // Sync floating Picture-in-Picture window & trigger completion alert (Notification + Chime + Vibrate)
+  useEffect(() => {
+    const pipWin = pipWindowRef.current;
+    if (pipWin && !pipWin.closed && (directVisitPhase === 'counting' || directVisitPhase === 'completed')) {
+      renderPipContent(pipWin, directVisitPhase, remainingSeconds);
+    }
+
+    if (directVisitPhase === 'completed' && !completionAlertFiredRef.current) {
+      completionAlertFiredRef.current = true;
+      playCompletionChime();
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate([150, 80, 150]);
+        } catch {
+          // Ignore vibrate restrictions
+        }
+      }
+      if (
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted' &&
+        (document.hidden || !document.hasFocus())
+      ) {
+        try {
+          const notif = new Notification(
+            language === 'bn' ? 'NatokFlix — ৩০ সেকেন্ড সম্পন্ন!' : 'NatokFlix — 30s Complete!',
+            {
+              body:
+                language === 'bn'
+                  ? 'ভিডিও আনলক করতে এখানে ট্যাপ করে "কন্টিনিউ" বাটনে ক্লিক করুন।'
+                  : 'Tap to return and click Continue to unlock your episode.',
+              tag: `natokflix-ad-${episode.id}`,
+            },
+          );
+          notif.onclick = () => {
+            window.focus();
+            notif.close();
+          };
+        } catch {
+          // Ignore Notification errors on unsupported mobile browsers
+        }
+      }
+    }
+  }, [directVisitPhase, episode.id, language, remainingSeconds, renderPipContent]);
 
   // Show remaining seconds / completion hint in browser tab title during direct ad visit
   const originalTitleRef = useRef<string | null>(null);
@@ -313,8 +552,9 @@ export function UnlockEpisodeModal({
         document.title = originalTitleRef.current;
         originalTitleRef.current = null;
       }
+      closePipWindow();
     };
-  }, []);
+  }, [closePipWindow]);
 
   const handleContinueAfterCountdown = useCallback(async () => {
     if (directVisitPhase !== 'completed' || verifyingDirect || unlockSucceeded) return;
@@ -612,6 +852,14 @@ export function UnlockEpisodeModal({
                     ? 'বিজ্ঞাপনের পেজটি নতুন ট্যাবে খুলেছে। টাইমার চালু রাখতে ও আনলক করতে পুরো ৩০ সেকেন্ড ওই বিজ্ঞাপনের পেজেই থাকুন — ৩০ সেকেন্ডের আগে ফিরে এলে বা কেটে দিলে আনলক হবে না।'
                     : 'The ad opened in a new tab. Stay on that ad page for the full 30 seconds for the countdown to complete — returning before 30 seconds cancels unlock.'}
               </p>
+
+              {pipActive && (
+                <p className="text-[11px] text-emerald-300">
+                  {language === 'bn'
+                    ? 'ফ্লোটিং টাইমার উইন্ডো চালু আছে।'
+                    : 'Floating countdown window is active.'}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
@@ -680,6 +928,26 @@ export function UnlockEpisodeModal({
                 ? 'নিচের বাটনে ক্লিক করলে সরাসরি বিজ্ঞাপনের লিংকটি ওপেন হবে। ভিডিও আনলক করতে সেই বিজ্ঞাপনের পেজে পুরো ৩০ সেকেন্ড অবস্থান করা বাধ্যতামূলক। ৩০ সেকেন্ড শেষ হলে ফিরে এসে "কন্টিনিউ" ক্লিক করলেই ভিডিও চালু হবে।'
                 : 'Click below to open the sponsored link directly. Staying on that ad page for a full 30 seconds is required — once 30 seconds complete, return here and click Continue to watch.'}
             </p>
+
+            {prefersDirectVisit && notifPermission === 'default' && (
+              <button
+                type="button"
+                onClick={() => void handleEnableNotifications()}
+                className="w-full rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-white/10 px-3.5 py-2.5 text-left text-xs text-zinc-300 flex items-center justify-between gap-2 transition-colors"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Bell className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>
+                    {language === 'bn'
+                      ? '৩০ সেকেন্ড শেষ হলে নোটিফিকেশন এলার্ট পেতে এখানে ট্যাপ করুন (ঐচ্ছিক)'
+                      : 'Tap here to enable a 30s completion alert notification (optional)'}
+                  </span>
+                </span>
+                <span className="text-[11px] text-amber-300 font-medium shrink-0">
+                  {language === 'bn' ? 'চালু করুন' : 'Enable'}
+                </span>
+              </button>
+            )}
 
             {adLaunchedS2S && !prefersDirectVisit && session && (
               <div className="rounded-xl bg-zinc-900 border border-white/10 p-4 space-y-2">
