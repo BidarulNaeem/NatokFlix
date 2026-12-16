@@ -1,5 +1,11 @@
 import type { Language } from '../types/drama';
 
+export const LANGUAGE_OPTIONS: { code: Language; label: string; nativeLabel: string }[] = [
+  { code: 'en', label: 'English', nativeLabel: 'English' },
+  { code: 'bn', label: 'Bengali', nativeLabel: 'বাংলা' },
+  { code: 'hi', label: 'Hindi', nativeLabel: 'हिन्दी' },
+];
+
 const translations = {
   en: {
     home: 'Home',
@@ -40,7 +46,7 @@ const translations = {
     totalEpisodesLabel: 'Total Episodes',
     allCategories: 'All',
     noResults: 'No matching dramas or episodes found.',
-    languageToggle: 'বাংলা',
+    languageToggle: 'English',
     continueWatching: 'Resume',
     statusOngoing: 'Ongoing',
     statusCompleted: 'Completed',
@@ -89,7 +95,7 @@ const translations = {
     totalEpisodesLabel: 'মোট পর্ব',
     allCategories: 'সবগুলো',
     noResults: 'কোনো নাটক বা পর্ব খুঁজে পাওয়া যায়নি।',
-    languageToggle: 'English',
+    languageToggle: 'বাংলা',
     continueWatching: 'চালিয়ে যান',
     statusOngoing: 'চলমান',
     statusCompleted: 'সমাপ্ত',
@@ -98,6 +104,55 @@ const translations = {
     bloggerFallbackDesc:
       'এই ব্লগার পোস্টটি এম্বেড ফ্রেমে প্রদর্শন করা যাচ্ছে না। নিচের বাটনে ক্লিক করে সরাসরি ব্লগার পোস্টটি দেখুন।',
     footerRights: 'সর্বস্বত্ব সংরক্ষিত।',
+  },
+  hi: {
+    home: 'होम',
+    allDramas: 'सभी ड्रामा',
+    categories: 'श्रेणियाँ',
+    latestEpisodes: 'नए एपिसोड',
+    search: 'खोजें',
+    watchNow: 'अभी देखें',
+    viewDetails: 'विवरण',
+    featuredDrama: 'विशेष प्रीमियर',
+    trendingDramas: 'ट्रेंडिंग ड्रामा',
+    latestDramas: 'नवीनतम ड्रामा',
+    recentlyAddedEpisodes: 'हाल ही में जोड़े गए एपिसोड',
+    browseByCategory: 'श्रेणी के अनुसार देखें',
+    searchPlaceholder: 'ड्रामा का नाम, शीर्षक या श्रेणी खोजें...',
+    episodesLabel: 'एपिसोड',
+    episodeLabel: 'एपिसोड',
+    viewsLabel: 'व्यूज़',
+    freeBadge: 'फ्री',
+    lockedBadge: 'लॉक',
+    unlockedBadge: 'अनलॉक',
+    noDramasTitle: 'अभी कोई ड्रामा प्रकाशित नहीं हुआ है',
+    noDramasSubtitle:
+      'नए शॉर्ट ड्रामा प्रकाशित होते ही यहाँ अपने आप दिखाई देंगे।',
+    playEpisode: 'एपिसोड चलाएं',
+    unlockEpisode: 'एपिसोड अनलॉक करें',
+    nextEpisode: 'अगला एपिसोड',
+    upNext: 'आगे',
+    episodeLockedTitle: 'एपिसोड लॉक है',
+    episodeLockedDesc:
+      'इस एपिसोड को देखने के लिए एक सत्यापित स्पॉन्सर्ड विज्ञापन पूरा करना आवश्यक है।',
+    watchAdToUnlock: 'स्पॉन्सर्ड विज्ञापन देखें',
+    awaitingVerification: 'प्रोवाइडर वेरिफिकेशन की प्रतीक्षा',
+    noAutoFakeUnlock:
+      'केवल बाहरी लिंक देखने से विज्ञापन पूरा नहीं माना जाता। सर्वर वेरिफिकेशन के बाद ही एपिसोड अनलॉक होगा।',
+    releaseLabel: 'रिलीज़',
+    categoryLabel: 'श्रेणी',
+    totalEpisodesLabel: 'कुल एपिसोड',
+    allCategories: 'सभी',
+    noResults: 'कोई ड्रामा या एपिसोड नहीं मिला।',
+    languageToggle: 'हिन्दी',
+    continueWatching: 'जारी रखें',
+    statusOngoing: 'जारी है',
+    statusCompleted: 'पूर्ण',
+    watchOnBlogger: 'ब्लॉगर पर देखें',
+    loadingVideoPlayer: 'ब्लॉगर पोस्ट लोड हो रहा है...',
+    bloggerFallbackDesc:
+      'यह ब्लॉगर पोस्ट एम्बेडेड फ्रेम में नहीं दिखाया जा सकता। नीचे क्लिक करके सीधे ब्लॉगर पर देखें।',
+    footerRights: 'सर्वाधिकार सुरक्षित।',
   },
 } as const;
 

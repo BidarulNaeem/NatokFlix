@@ -1,6 +1,6 @@
 import type { Timestamp } from 'firebase/firestore';
 
-export type Language = 'en' | 'bn';
+export type Language = 'en' | 'bn' | 'hi';
 
 export type DramaStatus = 'Ongoing' | 'Completed';
 

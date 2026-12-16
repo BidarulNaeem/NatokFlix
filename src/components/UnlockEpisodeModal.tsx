@@ -215,7 +215,9 @@ export function UnlockEpisodeModal({
     setEarlyClosedWarning(
       language === 'bn'
         ? 'সতর্কবার্তা: ৩০ সেকেন্ড পূর্ণ হওয়ার আগেই আপনি বিজ্ঞাপনের পেজ থেকে ফিরে এসেছেন বা কেটে দিয়েছেন! ভিডিও আনলক হয়নি। আনলক করতে পুনরায় বিজ্ঞাপনে গিয়ে পুরো ৩০ সেকেন্ড সেখানে অবস্থান করুন।'
-        : 'Warning: You returned or closed the ad page before the 30-second countdown finished. The episode remains locked. Reopen the ad and stay on that page for the full 30 seconds.',
+        : language === 'hi'
+          ? 'चेतावनी: 30 सेकंड पूरे होने से पहले ही आप विज्ञापन पेज से वापस आ गए या उसे बंद कर दिया! एपिसोड अनलॉक नहीं हुआ। अनलॉक करने के लिए विज्ञापन फिर से खोलें और पूरे 30 सेकंड वहीं रहें।'
+          : 'Warning: You returned or closed the ad page before the 30-second countdown finished. The episode remains locked. Reopen the ad and stay on that page for the full 30 seconds.',
     );
   }, [language, resetAttemptTracking]);
 
@@ -256,7 +258,8 @@ export function UnlockEpisodeModal({
       if (phase === 'completed') {
         badge.className =
           'px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold';
-        badge.textContent = language === 'bn' ? 'সম্পন্ন ✓' : 'Done ✓';
+        badge.textContent =
+          language === 'bn' ? 'সম্পন্ন ✓' : language === 'hi' ? 'पूर्ण ✓' : 'Done ✓';
       } else {
         badge.className =
           'px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-semibold font-mono';
@@ -271,10 +274,14 @@ export function UnlockEpisodeModal({
         phase === 'completed'
           ? language === 'bn'
             ? '৩০ সেকেন্ড শেষ! এখন NatokFlix ট্যাবে গিয়ে "কন্টিনিউ" ক্লিক করুন।'
-            : '30 seconds complete! Return to NatokFlix and click Continue.'
+            : language === 'hi'
+              ? '30 सेकंड पूरे हो गए! अब NatokFlix पर लौटकर "जारी रखें" पर क्लिक करें।'
+              : '30 seconds complete! Return to NatokFlix and click Continue.'
           : language === 'bn'
             ? `বিজ্ঞাপন দেখুন: আর ${secsLeft} সেকেন্ড বাকি...`
-            : `Keep viewing ad: ${secsLeft}s remaining...`;
+            : language === 'hi'
+              ? `विज्ञापन देखें: ${secsLeft} सेकंड बाकी...`
+              : `Keep viewing ad: ${secsLeft}s remaining...`;
       root.appendChild(msg);
 
       const barTrack = doc.createElement('div');
@@ -296,7 +303,12 @@ export function UnlockEpisodeModal({
         btn.type = 'button';
         btn.className =
           'w-full py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer';
-        btn.textContent = language === 'bn' ? 'NatokFlix-এ ফিরে যান' : 'Return to NatokFlix';
+        btn.textContent =
+          language === 'bn'
+            ? 'NatokFlix-এ ফিরে যান'
+            : language === 'hi'
+              ? 'NatokFlix पर लौटें'
+              : 'Return to NatokFlix';
         btn.onclick = () => {
           try {
             window.focus();
@@ -499,12 +511,18 @@ export function UnlockEpisodeModal({
       ) {
         try {
           const notif = new Notification(
-            language === 'bn' ? 'NatokFlix — ৩০ সেকেন্ড সম্পন্ন!' : 'NatokFlix — 30s Complete!',
+            language === 'bn'
+              ? 'NatokFlix — ৩০ সেকেন্ড সম্পন্ন!'
+              : language === 'hi'
+                ? 'NatokFlix — 30 सेकंड पूरे!'
+                : 'NatokFlix — 30s Complete!',
             {
               body:
                 language === 'bn'
                   ? 'ভিডিও আনলক করতে এখানে ট্যাপ করে "কন্টিনিউ" বাটনে ক্লিক করুন।'
-                  : 'Tap to return and click Continue to unlock your episode.',
+                  : language === 'hi'
+                    ? 'एपिसोड अनलॉक करने के लिए यहाँ टैप करके "जारी रखें" पर क्लिक करें।'
+                    : 'Tap to return and click Continue to unlock your episode.',
               tag: `natokflix-ad-${episode.id}`,
             },
           );
@@ -537,12 +555,16 @@ export function UnlockEpisodeModal({
       document.title =
         language === 'bn'
           ? `⏳ বিজ্ঞাপন (${remainingSeconds}s) — অপেক্ষা করুন`
-          : `⏳ Ad (${remainingSeconds}s) — Stay on Ad`;
+          : language === 'hi'
+            ? `⏳ विज्ञापन (${remainingSeconds}s) — प्रतीक्षा करें`
+            : `⏳ Ad (${remainingSeconds}s) — Stay on Ad`;
     } else if (directVisitPhase === 'completed') {
       document.title =
         language === 'bn'
           ? '✓ ৩০ সেকেন্ড সম্পন্ন — ভিডিও আনলক করুন'
-          : '✓ 30s Complete — Click Continue';
+          : language === 'hi'
+            ? '✓ 30 सेकंड पूरे — अनलॉक करें'
+            : '✓ 30s Complete — Click Continue';
     }
   }, [directVisitPhase, language, remainingSeconds]);
 
@@ -761,7 +783,9 @@ export function UnlockEpisodeModal({
                 {directVisitPhase === 'completed'
                   ? language === 'bn'
                     ? 'বিজ্ঞাপন দেখা সম্পন্ন হয়েছে!'
-                    : 'Ad Visit Complete!'
+                    : language === 'hi'
+                      ? 'विज्ञापन पूरा हो गया है!'
+                      : 'Ad Visit Complete!'
                   : t(language, 'episodeLockedTitle')}
               </h2>
               <p className="text-xs text-zinc-400 tabular-nums">
@@ -816,7 +840,9 @@ export function UnlockEpisodeModal({
             <span>
               {language === 'bn'
                 ? 'এপিসোড আনলক করা হয়েছে! এখন ভিডিও দেখতে পারবেন।'
-                : 'Episode unlocked! Enjoy watching.'}
+                : language === 'hi'
+                  ? 'एपिसोड अनलॉक हो गया है! अब आप वीडियो देख सकते हैं।'
+                  : 'Episode unlocked! Enjoy watching.'}
             </span>
           </div>
         ) : directVisitPhase === 'counting' && destinationUrl ? (
@@ -828,7 +854,9 @@ export function UnlockEpisodeModal({
                   <span className="font-mono-tabular">
                     {language === 'bn'
                       ? `${remainingSeconds} সেকেন্ড বাকি`
-                      : `${remainingSeconds}s remaining`}
+                      : language === 'hi'
+                        ? `${remainingSeconds} सेकंड बाकी`
+                        : `${remainingSeconds}s remaining`}
                   </span>
                 </div>
                 <span className="text-[11px] font-mono-tabular text-zinc-400">
@@ -847,17 +875,23 @@ export function UnlockEpisodeModal({
                 {isCurrentlyOnAdTab
                   ? language === 'bn'
                     ? 'বিজ্ঞাপনের পেজে অবস্থান করার সময় গণনা চলছে...'
-                    : 'Counting time spent on the sponsored ad page...'
+                    : language === 'hi'
+                      ? 'विज्ञापन पेज पर बिताया गया समय गिना जा रहा है...'
+                      : 'Counting time spent on the sponsored ad page...'
                   : language === 'bn'
                     ? 'বিজ্ঞাপনের পেজটি নতুন ট্যাবে খুলেছে। টাইমার চালু রাখতে ও আনলক করতে পুরো ৩০ সেকেন্ড ওই বিজ্ঞাপনের পেজেই থাকুন — ৩০ সেকেন্ডের আগে ফিরে এলে বা কেটে দিলে আনলক হবে না।'
-                    : 'The ad opened in a new tab. Stay on that ad page for the full 30 seconds for the countdown to complete — returning before 30 seconds cancels unlock.'}
+                    : language === 'hi'
+                      ? 'विज्ञापन नए टैब में खुला है। अनलॉक करने के लिए पूरे 30 सेकंड उसी विज्ञापन पेज पर बने रहें — 30 सेकंड से पहले वापस आने या बंद करने पर अनलॉक रद्द हो जाएगा।'
+                      : 'The ad opened in a new tab. Stay on that ad page for the full 30 seconds for the countdown to complete — returning before 30 seconds cancels unlock.'}
               </p>
 
               {pipActive && (
                 <p className="text-[11px] text-emerald-300">
                   {language === 'bn'
                     ? 'ফ্লোটিং টাইমার উইন্ডো চালু আছে।'
-                    : 'Floating countdown window is active.'}
+                    : language === 'hi'
+                      ? 'फ्लोटिंग टाइमर विंडो सक्रिय है।'
+                      : 'Floating countdown window is active.'}
                 </p>
               )}
             </div>
@@ -870,7 +904,11 @@ export function UnlockEpisodeModal({
                 className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <span>
-                  {language === 'bn' ? 'বিজ্ঞাপনের পেজ আবার খুলুন' : 'Switch to / Reopen Ad Page'}
+                  {language === 'bn'
+                    ? 'বিজ্ঞাপনের পেজ আবার খুলুন'
+                    : language === 'hi'
+                      ? 'विज्ञापन पेज फिर से खोलें'
+                      : 'Switch to / Reopen Ad Page'}
                 </span>
                 <ExternalLink className="w-4 h-4" />
               </a>
@@ -880,7 +918,11 @@ export function UnlockEpisodeModal({
                 onClick={failVisitEarly}
                 className="min-h-[44px] px-4 py-2.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-200 text-xs sm:text-sm font-medium transition-colors"
               >
-                {language === 'bn' ? 'বাতিল করুন' : 'Cancel'}
+                {language === 'bn'
+                  ? 'বাতিল করুন'
+                  : language === 'hi'
+                    ? 'रद्द करें'
+                    : 'Cancel'}
               </button>
             </div>
           </div>
@@ -892,13 +934,17 @@ export function UnlockEpisodeModal({
                 <span>
                   {language === 'bn'
                     ? '৩০ সেকেন্ড ভিজিট সফলভাবে সম্পন্ন হয়েছে!'
-                    : '30-second ad visit verified!'}
+                    : language === 'hi'
+                      ? '30 सेकंड का विज्ञापन सफलतापूर्वक पूरा हुआ!'
+                      : '30-second ad visit verified!'}
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
                 {language === 'bn'
                   ? 'এখন নিচের সবুজ "কন্টিনিউ" বাটনে ক্লিক করলেই ভিডিওটি আনলক হয়ে চালু হবে।'
-                  : 'Click the Continue button below to unlock and watch the episode.'}
+                  : language === 'hi'
+                    ? 'अब नीचे हरे रंग के "वीडियो देखें" बटन पर क्लिक करके एपिसोड अनलॉक करें।'
+                    : 'Click the Continue button below to unlock and watch the episode.'}
               </p>
             </div>
 
@@ -911,11 +957,23 @@ export function UnlockEpisodeModal({
               {verifyingDirect ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>{language === 'bn' ? 'আনলক হচ্ছে...' : 'Unlocking...'}</span>
+                  <span>
+                    {language === 'bn'
+                      ? 'আনলক হচ্ছে...'
+                      : language === 'hi'
+                        ? 'अनलॉक हो रहा है...'
+                        : 'Unlocking...'}
+                  </span>
                 </>
               ) : (
                 <>
-                  <span>{language === 'bn' ? 'কন্টিনিউ (ভিডিও দেখুন)' : 'Continue to Video'}</span>
+                  <span>
+                    {language === 'bn'
+                      ? 'কন্টিনিউ (ভিডিও দেখুন)'
+                      : language === 'hi'
+                        ? 'जारी रखें (वीडियो देखें)'
+                        : 'Continue to Video'}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
@@ -926,7 +984,9 @@ export function UnlockEpisodeModal({
             <p className="text-sm text-zinc-300 leading-relaxed">
               {language === 'bn'
                 ? 'নিচের বাটনে ক্লিক করলে সরাসরি বিজ্ঞাপনের লিংকটি ওপেন হবে। ভিডিও আনলক করতে সেই বিজ্ঞাপনের পেজে পুরো ৩০ সেকেন্ড অবস্থান করা বাধ্যতামূলক। ৩০ সেকেন্ড শেষ হলে ফিরে এসে "কন্টিনিউ" ক্লিক করলেই ভিডিও চালু হবে।'
-                : 'Click below to open the sponsored link directly. Staying on that ad page for a full 30 seconds is required — once 30 seconds complete, return here and click Continue to watch.'}
+                : language === 'hi'
+                  ? 'नीचे दिए गए बटन पर क्लिक करने पर विज्ञापन लिंक सीधे खुलेगा। वीडियो अनलॉक करने के लिए उस विज्ञापन पेज पर पूरे 30 सेकंड रहना अनिवार्य है। 30 सेकंड पूरे होने पर वापस आकर "जारी रखें" क्लिक करें।'
+                  : 'Click below to open the sponsored link directly. Staying on that ad page for a full 30 seconds is required — once 30 seconds complete, return here and click Continue to watch.'}
             </p>
 
             {prefersDirectVisit && notifPermission === 'default' && (
@@ -940,11 +1000,17 @@ export function UnlockEpisodeModal({
                   <span>
                     {language === 'bn'
                       ? '৩০ সেকেন্ড শেষ হলে নোটিফিকেশন এলার্ট পেতে এখানে ট্যাপ করুন (ঐচ্ছিক)'
-                      : 'Tap here to enable a 30s completion alert notification (optional)'}
+                      : language === 'hi'
+                        ? '30 सेकंड पूरे होने पर नोटिफिकेशन अलर्ट पाने के लिए यहाँ टैप करें (वैकल्पिक)'
+                        : 'Tap here to enable a 30s completion alert notification (optional)'}
                   </span>
                 </span>
                 <span className="text-[11px] text-amber-300 font-medium shrink-0">
-                  {language === 'bn' ? 'চালু করুন' : 'Enable'}
+                  {language === 'bn'
+                    ? 'চালু করুন'
+                    : language === 'hi'
+                      ? 'चालू करें'
+                      : 'Enable'}
                 </span>
               </button>
             )}
@@ -995,7 +1061,11 @@ export function UnlockEpisodeModal({
                 onClick={onClose}
                 className="min-h-[44px] px-5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 text-sm font-medium transition-colors"
               >
-                {language === 'bn' ? 'বাতিল' : 'Cancel'}
+                {language === 'bn'
+                  ? 'বাতিল'
+                  : language === 'hi'
+                    ? 'रद्द करें'
+                    : 'Cancel'}
               </button>
             </div>
           </>

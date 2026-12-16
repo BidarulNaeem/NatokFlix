@@ -6,7 +6,7 @@ import {
   uploadImageToStorage,
 } from '../../lib/firestoreService';
 import { SCHEMA_LIMITS } from '../../lib/validation';
-import type { Drama, WebsiteSettings } from '../../types/drama';
+import type { Drama, Language, WebsiteSettings } from '../../types/drama';
 
 export function AdminSettingsPanel({
   initialSettings,
@@ -162,13 +162,17 @@ export function AdminSettingsPanel({
             <span>Default Language</span>
             <select
               value={form.defaultLanguage}
-              onChange={(e) =>
-                setForm({ ...form, defaultLanguage: e.target.value === 'bn' ? 'bn' : 'en' })
-              }
+              onChange={(e) => {
+                const val = e.target.value;
+                const nextLang: Language =
+                  val === 'bn' ? 'bn' : val === 'hi' ? 'hi' : 'en';
+                setForm({ ...form, defaultLanguage: nextLang });
+              }}
               className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#09090B] border border-white/10 text-sm text-white"
             >
               <option value="en">English</option>
               <option value="bn">Bengali (বাংলা)</option>
+              <option value="hi">Hindi (हिन्दी)</option>
             </select>
           </label>
 

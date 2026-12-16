@@ -40,8 +40,14 @@ import type {
   AdCampaign,
   Drama,
   Episode,
+  Language,
   WebsiteSettings,
 } from '../types/drama';
+
+function normalizeLanguageValue(raw: unknown): Language {
+  if (raw === 'bn' || raw === 'hi' || raw === 'en') return raw;
+  return 'en';
+}
 
 export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
   siteName: 'NatokFlix',
@@ -246,7 +252,7 @@ export async function fetchWebsiteSettings(): Promise<WebsiteSettings> {
           : DEFAULT_WEBSITE_SETTINGS.categories,
       seoTitle: data.seoTitle || DEFAULT_WEBSITE_SETTINGS.seoTitle,
       seoDescription: data.seoDescription || DEFAULT_WEBSITE_SETTINGS.seoDescription,
-      defaultLanguage: data.defaultLanguage === 'bn' ? 'bn' : 'en',
+      defaultLanguage: normalizeLanguageValue(data.defaultLanguage),
       unlockPolicy:
         data.unlockPolicy === 'session_only' ? 'session_only' : 'account_persistent',
       updatedAt: data.updatedAt ?? null,
@@ -1050,7 +1056,7 @@ export async function saveWebsiteSettingsAdmin(settings: WebsiteSettings): Promi
     seoDescription: (settings.seoDescription || '')
       .trim()
       .slice(0, SCHEMA_LIMITS.SEO_DESC_MAX),
-    defaultLanguage: settings.defaultLanguage === 'bn' ? 'bn' : 'en',
+    defaultLanguage: normalizeLanguageValue(settings.defaultLanguage),
     unlockPolicy:
       settings.unlockPolicy === 'session_only' ? 'session_only' : 'account_persistent',
     updatedAt: serverTimestamp(),

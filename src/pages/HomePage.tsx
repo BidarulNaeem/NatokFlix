@@ -5,12 +5,12 @@ import {
   ChevronRight,
   Clapperboard,
   Eye,
-  Globe,
   Play,
   Search,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { DramaCard } from '../components/DramaCard';
+import { LanguageSelector } from '../components/LanguageSelector';
 import { useApp } from '../contexts/AppContext';
 import { fetchPublishedDramas } from '../lib/firestoreService';
 import { t } from '../lib/i18n';
@@ -20,7 +20,7 @@ import type { Drama } from '../types/drama';
 const HERO_FALLBACK_IMAGE = '/src/assets/images/hero_cinema_backdrop_1797170531642.jpg';
 
 export function HomePage() {
-  const { language, toggleLanguage, settings } = useApp();
+  const { language, settings } = useApp();
   const navigate = useNavigate();
 
   const [dramas, setDramas] = useState<Drama[]>([]);
@@ -182,14 +182,10 @@ export function HomePage() {
                     <span>{t(language, 'allDramas')}</span>
                     <ArrowRight className="w-4 h-4" />
                   </Link>
-                  <button
-                    type="button"
-                    onClick={toggleLanguage}
-                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-white/10 text-zinc-200 text-sm font-medium inline-flex items-center gap-2 transition-colors"
-                  >
-                    <Globe className="w-4 h-4 text-zinc-400" />
-                    <span>{t(language, 'languageToggle')}</span>
-                  </button>
+                  <LanguageSelector
+                    placement="down"
+                    buttonClassName="min-h-[44px] px-4 py-2.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-white/10 text-zinc-200 text-sm font-medium inline-flex items-center gap-2 transition-colors"
+                  />
                 </div>
               </div>
             </div>
@@ -265,14 +261,10 @@ export function HomePage() {
                           >
                             <span>{t(language, 'viewDetails')}</span>
                           </Link>
-                          <button
-                            type="button"
-                            onClick={toggleLanguage}
-                            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-white/10 text-zinc-200 text-sm font-medium inline-flex items-center gap-2 transition-colors"
-                          >
-                            <Globe className="w-4 h-4 text-zinc-400" />
-                            <span>{t(language, 'languageToggle')}</span>
-                          </button>
+                          <LanguageSelector
+                            placement="down"
+                            buttonClassName="min-h-[44px] px-4 py-2.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-white/10 text-zinc-200 text-sm font-medium inline-flex items-center gap-2 transition-colors"
+                          />
                         </div>
                       </div>
                     </div>

@@ -306,7 +306,7 @@
         },
         "preferredLanguage": {
           "type": "string",
-          "enum": ["en", "bn"]
+          "enum": ["en", "bn", "hi"]
         },
         "createdAt": {
           "type": "string",
@@ -430,7 +430,7 @@
         },
         "defaultLanguage": {
           "type": "string",
-          "enum": ["en", "bn"]
+          "enum": ["en", "bn", "hi"]
         },
         "unlockPolicy": {
           "type": "string",

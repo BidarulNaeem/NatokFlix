@@ -159,7 +159,7 @@ service cloud.firestore {
         data.uid == request.auth.uid &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
         (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000)) &&
-        data.preferredLanguage in ['en', 'bn'] &&
+        data.preferredLanguage in ['en', 'bn', 'hi'] &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -200,7 +200,7 @@ service cloud.firestore {
         data.categories[0] is string &&
         (!('seoTitle' in data) || (data.seoTitle is string && data.seoTitle.size() <= 120)) &&
         (!('seoDescription' in data) || (data.seoDescription is string && data.seoDescription.size() <= 320)) &&
-        data.defaultLanguage in ['en', 'bn'] &&
+        data.defaultLanguage in ['en', 'bn', 'hi'] &&
         data.unlockPolicy in ['account_persistent', 'session_only'] &&
         data.updatedAt is timestamp;
     }

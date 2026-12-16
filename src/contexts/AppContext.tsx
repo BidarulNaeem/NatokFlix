@@ -97,7 +97,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<WebsiteSettings>(DEFAULT_WEBSITE_SETTINGS);
   const [language, setLanguageState] = useState<Language>(() => {
     const saved = localStorage.getItem('natokflix_lang');
-    return saved === 'bn' ? 'bn' : 'en';
+    if (saved === 'bn' || saved === 'hi' || saved === 'en') {
+      return saved;
+    }
+    return 'en';
   });
   const [viewerSessionKey] = useState<string>(() => getOrCreateViewerSessionKey());
   const [sessionUnlocks, setSessionUnlocks] = useState<Record<string, SessionUnlockItem>>(() =>
@@ -244,7 +247,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const toggleLanguage = useCallback(() => {
-    setLanguage(language === 'en' ? 'bn' : 'en');
+    const next: Language = language === 'en' ? 'bn' : language === 'bn' ? 'hi' : 'en';
+    setLanguage(next);
   }, [language, setLanguage]);
 
   const isAdmin = Boolean(adminUser);

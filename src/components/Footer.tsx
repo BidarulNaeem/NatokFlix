@@ -1,10 +1,10 @@
-import { Globe } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../contexts/AppContext';
 import { t } from '../lib/i18n';
+import { LanguageSelector } from './LanguageSelector';
 
 export function Footer() {
-  const { language, toggleLanguage, settings } = useApp();
+  const { language, settings } = useApp();
   const siteLabel =
     language === 'bn' && settings.siteNameBn ? settings.siteNameBn : settings.siteName;
 
@@ -25,14 +25,10 @@ export function Footer() {
           <Link to="/categories" className="hover:text-white transition-colors py-2">
             {t(language, 'categories')}
           </Link>
-          <button
-            type="button"
-            onClick={toggleLanguage}
-            className="min-h-[36px] px-3 py-1.5 rounded-lg border border-white/10 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 inline-flex items-center gap-1.5 transition-colors"
-          >
-            <Globe className="w-3.5 h-3.5 text-zinc-400" />
-            <span>{t(language, 'languageToggle')}</span>
-          </button>
+          <LanguageSelector
+            placement="up"
+            buttonClassName="min-h-[36px] px-3 py-1.5 rounded-lg border border-white/10 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-xs inline-flex items-center gap-1.5 transition-colors"
+          />
         </div>
       </div>
     </footer>

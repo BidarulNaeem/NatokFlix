@@ -613,7 +613,13 @@ export function EpisodeEmbedPlayer({
             className="absolute top-3 right-3 z-20 min-h-[38px] px-3 py-1.5 rounded-xl bg-black/75 hover:bg-black/90 border border-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors"
           >
             <Minimize2 className="w-4 h-4" />
-            <span>{language === 'bn' ? 'স্বাভাবিক স্ক্রিন' : 'Exit Fullscreen'}</span>
+            <span>
+              {language === 'bn'
+                ? 'স্বাভাবিক স্ক্রিন'
+                : language === 'hi'
+                  ? 'सामान्य स्क्रीन'
+                  : 'Exit Fullscreen'}
+            </span>
           </button>
         )}
 
@@ -625,19 +631,27 @@ export function EpisodeEmbedPlayer({
             <h3 className="text-base sm:text-lg font-semibold text-white">
               {language === 'bn'
                 ? 'স্ক্রিন সুরক্ষা সক্রিয় — ভিডিও আড়াল করা হয়েছে'
-                : 'Screen Protection Active'}
+                : language === 'hi'
+                  ? 'स्क्रीन सुरक्षा सक्रिय — वीडियो छिपाया गया है'
+                  : 'Screen Protection Active'}
             </h3>
             <p className="text-xs sm:text-sm text-zinc-400 max-w-sm mt-2 leading-relaxed">
               {language === 'bn'
                 ? 'অ্যাপ বা ট্যাব পরিবর্তন কিংবা স্ক্রিন ক্যাপচার শনাক্ত হওয়ায় ভিডিওটি কালো স্ক্রিনে আড়াল করা হয়েছে। পুনরায় দেখতে নিচে ট্যাপ করুন।'
-                : 'Video was hidden on a black screen due to focus loss or capture protection. Tap below to resume viewing.'}
+                : language === 'hi'
+                  ? 'ऐप या टैब बदलने अथवा स्क्रीन कैप्चर का पता चलने के कारण वीडियो को ब्लैक स्क्रीन पर छिपा दिया गया है। फिर से देखने के लिए नीचे टैप करें।'
+                  : 'Video was hidden on a black screen due to focus loss or capture protection. Tap below to resume viewing.'}
             </p>
             <button
               type="button"
               onClick={() => setBlackoutActive(false)}
               className="mt-5 min-h-[42px] px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-semibold transition-colors"
             >
-              {language === 'bn' ? 'পুনরায় ভিডিও দেখুন' : 'Tap to Resume Video'}
+              {language === 'bn'
+                ? 'পুনরায় ভিডিও দেখুন'
+                : language === 'hi'
+                  ? 'फिर से वीडियो देखें'
+                  : 'Tap to Resume Video'}
             </button>
           </div>
         )}
@@ -687,7 +701,13 @@ export function EpisodeEmbedPlayer({
             }`}
           >
             <Smartphone className="w-3.5 h-3.5" />
-            <span>{language === 'bn' ? 'পোর্ট্রেট (9:16)' : 'Portrait (9:16)'}</span>
+            <span>
+              {language === 'bn'
+                ? 'পোর্ট্রেট (9:16)'
+                : language === 'hi'
+                  ? 'पोर्ट्रेट (9:16)'
+                  : 'Portrait (9:16)'}
+            </span>
           </button>
 
           <button
@@ -700,7 +720,13 @@ export function EpisodeEmbedPlayer({
             }`}
           >
             <RectangleHorizontal className="w-3.5 h-3.5" />
-            <span>{language === 'bn' ? 'ল্যান্ডস্কেপ (16:9)' : 'Landscape (16:9)'}</span>
+            <span>
+              {language === 'bn'
+                ? 'ল্যান্ডস্কেপ (16:9)'
+                : language === 'hi'
+                  ? 'लैंडस्केप (16:9)'
+                  : 'Landscape (16:9)'}
+            </span>
           </button>
         </div>
 
@@ -710,7 +736,13 @@ export function EpisodeEmbedPlayer({
           className="min-h-[34px] px-3.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
         >
           <Maximize2 className="w-3.5 h-3.5" />
-          <span>{language === 'bn' ? 'ফুল স্ক্রিন দেখুন' : 'Full Screen'}</span>
+          <span>
+            {language === 'bn'
+              ? 'ফুল স্ক্রিন দেখুন'
+              : language === 'hi'
+                ? 'फुल स्क्रीन देखें'
+                : 'Full Screen'}
+          </span>
         </button>
       </div>
 

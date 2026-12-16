@@ -1,10 +1,11 @@
-import { Film, Globe, Grid, Home, Search } from 'lucide-react';
+import { Film, Grid, Home, Search } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useApp } from '../contexts/AppContext';
 import { t } from '../lib/i18n';
+import { LanguageSelector } from './LanguageSelector';
 
 export function Navbar() {
-  const { language, toggleLanguage, settings } = useApp();
+  const { language, settings } = useApp();
   const location = useLocation();
 
   const isAdminRoute = location.pathname.startsWith('/admin');
@@ -61,16 +62,9 @@ export function Navbar() {
             ))}
           </nav>
 
-          {/* Zone 3: 1 Primary Action (Language Toggle) */}
+          {/* Zone 3: 1 Primary Action (Language Selector) */}
           <div className="flex items-center shrink-0">
-            <button
-              type="button"
-              onClick={toggleLanguage}
-              className="min-h-[40px] px-4 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 text-xs sm:text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors"
-            >
-              <Globe className="w-4 h-4 text-zinc-400" />
-              <span>{t(language, 'languageToggle')}</span>
-            </button>
+            <LanguageSelector placement="down" />
           </div>
         </div>
       </header>
