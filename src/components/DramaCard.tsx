@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Film, Play } from 'lucide-react';
+import { Eye, Film, Play } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../contexts/AppContext';
 import { t } from '../lib/i18n';
+import { formatViewCount } from '../lib/validation';
 import type { Drama } from '../types/drama';
 
 export function DramaCard({ drama }: { drama: Drama }) {
@@ -37,6 +38,11 @@ export function DramaCard({ drama }: { drama: Drama }) {
         )}
 
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent opacity-80 group-hover:opacity-95 transition-opacity duration-200" />
+
+        <div className="absolute bottom-3 left-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-sm border border-white/10 text-[11px] font-medium text-zinc-100 tabular-nums">
+          <Eye className="w-3 h-3 text-rose-400 shrink-0" />
+          <span>{formatViewCount(drama.viewCount)}</span>
+        </div>
 
         <div className="absolute bottom-3 right-3 h-10 w-10 rounded-full bg-rose-600 text-white flex items-center justify-center opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 shadow-lg">
           <Play className="w-4 h-4 fill-current ml-0.5" />

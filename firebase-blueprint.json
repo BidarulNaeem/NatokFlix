@@ -92,6 +92,10 @@
         "totalEpisodes": {
           "type": "integer"
         },
+        "viewCount": {
+          "type": "integer",
+          "description": "Administrator-configured display view count for the drama series."
+        },
         "isTrending": {
           "type": "boolean"
         },

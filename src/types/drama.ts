@@ -18,6 +18,7 @@ export interface Drama {
   releaseInfo?: string;
   status?: DramaStatus;
   totalEpisodes: number;
+  viewCount?: number;
   isTrending: boolean;
   isFeatured: boolean;
   isPublished: boolean;

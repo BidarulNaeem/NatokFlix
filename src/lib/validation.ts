@@ -671,3 +671,28 @@ export function formatDuration(totalSeconds: number): string {
   }
   return `${mins}:${String(secs).padStart(2, '0')}`;
 }
+
+export const VIEW_COUNT_MAX = 1_000_000_000;
+
+export function normalizeViewCount(raw: unknown): number {
+  const num = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Math.min(VIEW_COUNT_MAX, Math.floor(num));
+}
+
+export function formatViewCount(rawCount?: number | null): string {
+  const count = normalizeViewCount(rawCount);
+  if (count >= 1_000_000_000) {
+    const val = (count / 1_000_000_000).toFixed(1).replace(/\.0$/, '');
+    return `${val}B`;
+  }
+  if (count >= 1_000_000) {
+    const val = (count / 1_000_000).toFixed(1).replace(/\.0$/, '');
+    return `${val}M`;
+  }
+  if (count >= 1_000) {
+    const val = (count / 1_000).toFixed(1).replace(/\.0$/, '');
+    return `${val}K`;
+  }
+  return String(count);
+}

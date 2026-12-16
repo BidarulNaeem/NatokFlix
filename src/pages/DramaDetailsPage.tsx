@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, Film, Lock, Play, Unlock } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Eye, Film, Lock, Play, Unlock } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { EpisodeEmbedPlayer } from '../components/EpisodeEmbedPlayer';
 import { UnlockEpisodeModal } from '../components/UnlockEpisodeModal';
@@ -10,7 +10,7 @@ import {
   fetchPublishedEpisodesForDrama,
 } from '../lib/firestoreService';
 import { t } from '../lib/i18n';
-import { formatDuration } from '../lib/validation';
+import { formatDuration, formatViewCount } from '../lib/validation';
 import type { AdCampaign, Drama, Episode } from '../types/drama';
 
 export function DramaDetailsPage() {
@@ -201,6 +201,13 @@ export function DramaDetailsPage() {
                   <span aria-hidden="true">·</span>
                   <span>
                     {episodes.length || drama.totalEpisodes} {t(language, 'episodesLabel')}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 text-zinc-200">
+                    <Eye className="w-3.5 h-3.5 text-rose-400" />
+                    <span>
+                      {formatViewCount(drama.viewCount)} {t(language, 'viewsLabel')}
+                    </span>
                   </span>
                 </p>
 

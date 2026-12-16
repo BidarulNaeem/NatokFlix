@@ -76,7 +76,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'title', 'titleBn', 'slug', 'description', 'descriptionBn', 'category',
           'posterUrl', 'coverUrl', 'releaseYear', 'releaseInfo', 'status', 'totalEpisodes',
-          'isTrending', 'isFeatured', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
+          'viewCount', 'isTrending', 'isFeatured', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
         ]) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
         (!('titleBn' in data) || (data.titleBn is string && data.titleBn.size() <= 140)) &&
@@ -90,6 +90,7 @@ service cloud.firestore {
         (!('releaseInfo' in data) || (data.releaseInfo is string && data.releaseInfo.size() <= 120)) &&
         (!('status' in data) || (data.status in ['Ongoing', 'Completed'])) &&
         data.totalEpisodes is int && data.totalEpisodes >= 0 && data.totalEpisodes <= 1000 &&
+        (!('viewCount' in data) || (data.viewCount is int && data.viewCount >= 0 && data.viewCount <= 1000000000)) &&
         data.isTrending is bool &&
         data.isFeatured is bool &&
         data.isPublished is bool &&
@@ -232,7 +233,7 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'titleBn', 'slug', 'description', 'descriptionBn', 'category',
           'posterUrl', 'coverUrl', 'releaseYear', 'releaseInfo', 'status', 'totalEpisodes',
-          'isTrending', 'isFeatured', 'isPublished', 'updatedAt'
+          'viewCount', 'isTrending', 'isFeatured', 'isPublished', 'updatedAt'
         ]);
       allow delete: if isValidId(dramaId) && isAdmin();
     }

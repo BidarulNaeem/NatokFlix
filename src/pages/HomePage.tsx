@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clapperboard,
+  Eye,
   Globe,
   Play,
   Search,
@@ -13,6 +14,7 @@ import { DramaCard } from '../components/DramaCard';
 import { useApp } from '../contexts/AppContext';
 import { fetchPublishedDramas } from '../lib/firestoreService';
 import { t } from '../lib/i18n';
+import { formatViewCount } from '../lib/validation';
 import type { Drama } from '../types/drama';
 
 const HERO_FALLBACK_IMAGE = '/src/assets/images/hero_cinema_backdrop_1797170531642.jpg';
@@ -224,11 +226,20 @@ export function HomePage() {
 
                     <div className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-12 pb-16 sm:py-16">
                       <div className="max-w-2xl space-y-4">
-                        <p className="text-xs sm:text-sm font-medium text-rose-400 tracking-wide">
-                          {drama.category} ·{' '}
-                          <span className="tabular-nums">{drama.releaseYear}</span> ·{' '}
+                        <p className="text-xs sm:text-sm font-medium text-rose-400 tracking-wide flex flex-wrap items-center gap-2">
+                          <span>{drama.category}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular-nums">{drama.releaseYear}</span>
+                          <span aria-hidden="true">·</span>
                           <span>
                             {drama.totalEpisodes} {t(language, 'episodesLabel')}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className="inline-flex items-center gap-1 text-zinc-200 tabular-nums">
+                            <Eye className="w-3.5 h-3.5 text-rose-400" />
+                            <span>
+                              {formatViewCount(drama.viewCount)} {t(language, 'viewsLabel')}
+                            </span>
                           </span>
                         </p>
 

@@ -21,7 +21,14 @@ import {
   setDramaPublishedAdmin,
   uploadImageToStorage,
 } from '../../lib/firestoreService';
-import { isSafeHttpOrAssetUrl, SCHEMA_LIMITS, slugify } from '../../lib/validation';
+import {
+  formatViewCount,
+  isSafeHttpOrAssetUrl,
+  normalizeViewCount,
+  SCHEMA_LIMITS,
+  slugify,
+  VIEW_COUNT_MAX,
+} from '../../lib/validation';
 import type { AdCampaign, Drama, DramaStatus, Episode } from '../../types/drama';
 import { DramaEpisodesManager } from './DramaEpisodesManager';
 
@@ -40,6 +47,7 @@ interface DramaFormState {
   releaseInfo: string;
   status: DramaStatus;
   totalEpisodes: number;
+  viewCount: number;
   isTrending: boolean;
   isFeatured: boolean;
   isPublished: boolean;
@@ -59,6 +67,7 @@ const emptyDramaForm = (defaultCategory: string): DramaFormState => ({
   releaseInfo: '',
   status: 'Ongoing',
   totalEpisodes: 1,
+  viewCount: 0,
   isTrending: false,
   isFeatured: false,
   isPublished: true,
@@ -146,6 +155,7 @@ export function AdminDramasPanel({
       releaseInfo: d.releaseInfo || '',
       status: d.status === 'Completed' ? 'Completed' : 'Ongoing',
       totalEpisodes: d.totalEpisodes,
+      viewCount: normalizeViewCount(d.viewCount),
       isTrending: d.isTrending,
       isFeatured: d.isFeatured,
       isPublished: d.isPublished,
@@ -218,6 +228,7 @@ export function AdminDramasPanel({
           releaseInfo: editing.releaseInfo,
           status: editing.status,
           totalEpisodes: editing.totalEpisodes,
+          viewCount: normalizeViewCount(editing.viewCount),
           isTrending: editing.isTrending,
           isFeatured: editing.isFeatured,
           isPublished: editing.isPublished,
@@ -433,6 +444,7 @@ export function AdminDramasPanel({
                 <th className="py-3 px-4 font-medium">Genre / Year</th>
                 <th className="py-3 px-4 font-medium">Status</th>
                 <th className="py-3 px-4 font-medium text-right">Episodes</th>
+                <th className="py-3 px-4 font-medium text-right">Views</th>
                 <th className="py-3 px-4 font-medium">Visibility</th>
                 <th className="py-3 px-4 font-medium text-right">Actions</th>
               </tr>
@@ -492,6 +504,12 @@ export function AdminDramasPanel({
                     </td>
                     <td className="py-3 px-4 text-right font-mono-tabular text-zinc-200 whitespace-nowrap">
                       {epCount}
+                    </td>
+                    <td
+                      className="py-3 px-4 text-right font-mono-tabular text-zinc-200 whitespace-nowrap"
+                      title={`${normalizeViewCount(d.viewCount).toLocaleString()} views`}
+                    >
+                      {formatViewCount(d.viewCount)}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       <button
@@ -694,6 +712,33 @@ export function AdminDramasPanel({
                   onChange={(e) => setEditing({ ...editing, releaseInfo: e.target.value })}
                   className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#09090B] border border-white/10 text-sm text-white"
                 />
+              </label>
+
+              <label className="block space-y-1.5 text-xs text-zinc-300 sm:col-span-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span>Display Views (Custom View Count)</span>
+                  <span className="text-[11px] text-rose-300 font-mono-tabular">
+                    Shows as: {formatViewCount(editing.viewCount)} views
+                  </span>
+                </div>
+                <input
+                  type="number"
+                  min={0}
+                  max={VIEW_COUNT_MAX}
+                  step={1}
+                  placeholder="e.g., 125000"
+                  value={editing.viewCount}
+                  onChange={(e) =>
+                    setEditing({
+                      ...editing,
+                      viewCount: normalizeViewCount(e.target.value),
+                    })
+                  }
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#09090B] border border-white/10 text-sm text-white font-mono-tabular"
+                />
+                <span className="block text-[11px] text-zinc-500">
+                  Enter any number (0 – 1,000,000,000) to display as the drama&apos;s view count across the site.
+                </span>
               </label>
             </div>
 

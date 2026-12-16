@@ -29,6 +29,7 @@ import {
   isSafeExternalHttpUrl,
   isSafeHttpOrAssetUrl,
   isValidId,
+  normalizeViewCount,
   parseAndValidateOdyseeEmbed,
   parseAndValidateYouTubeEmbed,
   SCHEMA_LIMITS,
@@ -81,6 +82,7 @@ function normalizeDrama(d: Drama): Drama {
     descriptionBn: d.descriptionBn || '',
     releaseInfo: d.releaseInfo || '',
     status: d.status === 'Completed' ? 'Completed' : 'Ongoing',
+    viewCount: normalizeViewCount(d.viewCount),
   };
 }
 
@@ -497,6 +499,7 @@ export async function saveDramaAdmin(
     1000,
     Math.max(0, Math.floor(Number(input.totalEpisodes) || 0)),
   );
+  const cleanViewCount = normalizeViewCount(input.viewCount);
   const cleanIsTrending = Boolean(input.isTrending);
   const cleanIsFeatured = Boolean(input.isFeatured);
   const cleanIsPublished = Boolean(input.isPublished);
@@ -529,6 +532,7 @@ export async function saveDramaAdmin(
           releaseInfo: cleanReleaseInfo,
           status: cleanStatus,
           totalEpisodes: cleanTotalEpisodes,
+          viewCount: cleanViewCount,
           isTrending: cleanIsTrending,
           isFeatured: cleanIsFeatured,
           isPublished: cleanIsPublished,
@@ -570,6 +574,7 @@ export async function saveDramaAdmin(
           releaseInfo: cleanReleaseInfo,
           status: cleanStatus,
           totalEpisodes: cleanTotalEpisodes,
+          viewCount: cleanViewCount,
           isTrending: cleanIsTrending,
           isFeatured: cleanIsFeatured,
           isPublished: cleanIsPublished,
