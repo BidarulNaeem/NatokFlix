@@ -23,13 +23,9 @@ export function DramaDetailsPage() {
   const [campaigns, setCampaigns] = useState<AdCampaign[]>([]);
   const [activeEpisodeId, setActiveEpisodeId] = useState<string | null>(null);
   const [unlockTargetEpisode, setUnlockTargetEpisode] = useState<Episode | null>(null);
-  const [autoNextEnabled, setAutoNextEnabled] = useState(true);
-  const [autoPlayOnLoad, setAutoPlayOnLoad] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const episodeRowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const playerSectionRef = useRef<HTMLDivElement | null>(null);
   const initialRequestedEpRef = useRef<string | null>(searchParams.get('ep'));
 
   useEffect(() => {
@@ -43,7 +39,6 @@ export function DramaDetailsPage() {
       if (!dramaId) return;
       setLoading(true);
       setError(null);
-      setAutoPlayOnLoad(false);
       try {
         const [dramaDoc, epList, campList] = await Promise.all([
           fetchPublishedDramaById(dramaId),
@@ -122,32 +117,12 @@ export function DramaDetailsPage() {
   );
 
   const selectEpisode = (ep: Episode) => {
-    setAutoPlayOnLoad(isEpisodeUnlocked(ep));
     setActiveEpisodeId(ep.id);
     setSearchParams({ ep: ep.id }, { replace: true });
     if (!isEpisodeUnlocked(ep)) {
       setUnlockTargetEpisode(ep);
     }
   };
-
-  const handleEpisodeEnded = useCallback(() => {
-    if (!nextEpisode) return;
-    const nextRow = episodeRowRefs.current[nextEpisode.id];
-    if (nextRow) {
-      nextRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-    if (!document.fullscreenElement) {
-      playerSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-    const nextUnlocked = isEpisodeUnlocked(nextEpisode);
-    setAutoPlayOnLoad(nextUnlocked);
-    setActiveEpisodeId(nextEpisode.id);
-    setSearchParams({ ep: nextEpisode.id }, { replace: true });
-    if (!nextUnlocked) {
-      // Never auto-play a locked episode; show unlock modal instead
-      setUnlockTargetEpisode(nextEpisode);
-    }
-  }, [isEpisodeUnlocked, nextEpisode, setSearchParams]);
 
   if (loading) {
     return (
@@ -254,18 +229,13 @@ export function DramaDetailsPage() {
       {/* Player + Chronological Episode List */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Video Player Column */}
-        <div ref={playerSectionRef} className="lg:col-span-2 space-y-4 scroll-mt-20">
+        <div className="lg:col-span-2 space-y-4">
           {activeEpisode ? (
             <>
               <EpisodeEmbedPlayer
                 episode={activeEpisode}
                 isLocked={activeEpisodeLocked}
-                hasNextEpisode={Boolean(nextEpisode)}
-                autoNextEnabled={autoNextEnabled}
-                onToggleAutoNext={() => setAutoNextEnabled((prev) => !prev)}
-                autoPlayOnLoad={autoPlayOnLoad}
                 onRequestUnlock={() => setUnlockTargetEpisode(activeEpisode)}
-                onEpisodeEnded={handleEpisodeEnded}
               />
 
               <div className="rounded-2xl bg-[#141418] border border-white/10 p-5 space-y-3">
@@ -364,9 +334,6 @@ export function DramaDetailsPage() {
               return (
                 <button
                   key={ep.id}
-                  ref={(el) => {
-                    episodeRowRefs.current[ep.id] = el;
-                  }}
                   type="button"
                   onClick={() => selectEpisode(ep)}
                   className={`w-full min-h-[60px] p-3.5 rounded-xl border text-left flex items-center justify-between gap-3 transition-colors ${
@@ -438,7 +405,6 @@ export function DramaDetailsPage() {
           campaign={resolveCampaignForEpisode(unlockTargetEpisode)}
           onClose={() => setUnlockTargetEpisode(null)}
           onUnlocked={() => {
-            setAutoPlayOnLoad(true);
             setUnlockTargetEpisode(null);
           }}
         />

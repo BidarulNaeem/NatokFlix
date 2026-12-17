@@ -5,24 +5,18 @@ import {
   Lock,
   Maximize2,
   Minimize2,
-  Pause,
-  Play,
   PlayCircle,
   RectangleHorizontal,
-  Repeat,
   ShieldAlert,
-  SkipForward,
   Smartphone,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import {
   resolveBloggerPlayerPublic,
-  resolveOdyseeMetadataPublic,
   type BloggerPlayerResolutionDTO,
 } from '../lib/firestoreService';
 import { t } from '../lib/i18n';
 import {
-  extractOdyseeEmbedUrl,
   extractYouTubeVideoId,
   formatDuration,
   isVimeoEmbedUrl,
@@ -33,7 +27,6 @@ import type { Episode } from '../types/drama';
 interface YTPlayerInstance {
   getCurrentTime?: () => number;
   getDuration?: () => number;
-  playVideo?: () => void;
   destroy?: () => void;
 }
 
@@ -100,30 +93,11 @@ function ensureYouTubeIframeApi(): Promise<boolean> {
   return ytApiPromise.then(() => Boolean(window.YT && window.YT.Player));
 }
 
-function buildAutoPlayEmbedUrl(rawUrl: string, isVimeo: boolean, autoPlay: boolean): string {
+function buildSafeVimeoEmbedUrl(rawUrl: string): string {
   try {
     const parsed = new URL(rawUrl);
-    const host = parsed.hostname.toLowerCase();
-    if (isVimeo) {
-      if (!parsed.searchParams.has('api')) {
-        parsed.searchParams.set('api', '1');
-      }
-      if (autoPlay) {
-        parsed.searchParams.set('autoplay', '1');
-      }
-      return parsed.toString();
-    }
-    if (autoPlay) {
-      if (extractOdyseeEmbedUrl(rawUrl) || host === 'iframe.mediadelivery.net') {
-        parsed.searchParams.set('autoplay', 'true');
-      } else if (
-        host.includes('dailymotion.com') ||
-        host === 'iframe.videodelivery.net' ||
-        host === 'stream.mux.com' ||
-        host === 'streamable.com'
-      ) {
-        parsed.searchParams.set('autoplay', '1');
-      }
+    if (!parsed.searchParams.has('api')) {
+      parsed.searchParams.set('api', '1');
     }
     return parsed.toString();
   } catch {
@@ -134,21 +108,11 @@ function buildAutoPlayEmbedUrl(rawUrl: string, isVimeo: boolean, autoPlay: boole
 export function EpisodeEmbedPlayer({
   episode,
   isLocked,
-  hasNextEpisode = false,
-  autoNextEnabled = true,
-  onToggleAutoNext,
-  autoPlayOnLoad = false,
   onRequestUnlock,
-  onEpisodeEnded,
 }: {
   episode: Episode;
   isLocked: boolean;
-  hasNextEpisode?: boolean;
-  autoNextEnabled?: boolean;
-  onToggleAutoNext?: () => void;
-  autoPlayOnLoad?: boolean;
   onRequestUnlock: () => void;
-  onEpisodeEnded: () => void;
 }) {
   const { language } = useApp();
   const uniqueId = useId().replace(/:/g, '');
@@ -156,11 +120,6 @@ export function EpisodeEmbedPlayer({
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
   const vimeoIframeRef = useRef<HTMLIFrameElement | null>(null);
   const playerStageRef = useRef<HTMLDivElement | null>(null);
-  const endedCallbackRef = useRef(onEpisodeEnded);
-  endedCallbackRef.current = onEpisodeEnded;
-  const autoNextEnabledRef = useRef(autoNextEnabled);
-  autoNextEnabledRef.current = autoNextEnabled;
-  const endedFiredForEpisodeRef = useRef<string | null>(null);
 
   const [currentSeconds, setCurrentSeconds] = useState(0);
   const [totalSeconds, setTotalSeconds] = useState(episode.durationSeconds || 0);
@@ -169,12 +128,6 @@ export function EpisodeEmbedPlayer({
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
   const [isViewportFullscreen, setIsViewportFullscreen] = useState(false);
   const [blackoutActive, setBlackoutActive] = useState(false);
-  const [watchTimerActive, setWatchTimerActive] = useState(false);
-  const [watchTimerPaused, setWatchTimerPaused] = useState(false);
-  const [watchElapsedSeconds, setWatchElapsedSeconds] = useState(0);
-  const [iframeEndedSupported, setIframeEndedSupported] = useState(false);
-  const [resolvedOdyseeDuration, setResolvedOdyseeDuration] = useState<number | null>(null);
-  const iframeLoadTimerRef = useRef<number | null>(null);
 
   const directEmbed = resolveEpisodeEmbed(episode);
   const bloggerPostUrl = directEmbed ? '' : (episode.bloggerPostUrl || '').trim();
@@ -261,7 +214,6 @@ export function EpisodeEmbedPlayer({
   // Reset blackout and exit fullscreen cleanly if the newly selected episode is locked
   useEffect(() => {
     setBlackoutActive(false);
-    endedFiredForEpisodeRef.current = null;
   }, [episode.id]);
 
   useEffect(() => {
@@ -280,13 +232,6 @@ export function EpisodeEmbedPlayer({
       }
     }
   }, [isLocked, isNativeFullscreen]);
-
-  const triggerEpisodeEnded = useCallback(() => {
-    if (!autoNextEnabledRef.current) return;
-    if (endedFiredForEpisodeRef.current === episode.id) return;
-    endedFiredForEpisodeRef.current = episode.id;
-    endedCallbackRef.current();
-  }, [episode.id]);
 
   // Web anti-capture blackout shield on tab switch, app switch, focus loss outside iframe, or screenshot hotkeys
   useEffect(() => {
@@ -324,12 +269,7 @@ export function EpisodeEmbedPlayer({
           activeEl === vimeoIframeRef.current ||
           (activeEl instanceof HTMLIFrameElement &&
             (ytHolder?.contains(activeEl) || playerStageRef.current?.contains(activeEl)));
-        if (tappedInsidePlayerIframe) {
-          setWatchTimerActive(true);
-          setWatchTimerPaused(false);
-          return;
-        }
-        if (!document.hasFocus()) {
+        if (!tappedInsidePlayerIframe && !document.hasFocus()) {
           triggerBlackout();
         }
       }, 60);
@@ -403,39 +343,13 @@ export function EpisodeEmbedPlayer({
   const youtubeVideoId =
     !bloggerPostUrl && effectiveIframeUrl ? extractYouTubeVideoId(effectiveIframeUrl) : null;
   const isVimeo = Boolean(!bloggerPostUrl && effectiveIframeUrl && isVimeoEmbedUrl(effectiveIframeUrl));
-  const isOdysee = Boolean(
-    !bloggerPostUrl && effectiveIframeUrl && extractOdyseeEmbedUrl(effectiveIframeUrl),
-  );
   const progressStorageKey = `natokflix_progress_${episode.id}`;
 
   useEffect(() => {
     setCurrentSeconds(0);
     setTotalSeconds(episode.durationSeconds || 0);
     setYtApiUnavailable(false);
-    setWatchElapsedSeconds(0);
-    setWatchTimerPaused(false);
-    setIframeEndedSupported(false);
-    setResolvedOdyseeDuration(null);
-    setWatchTimerActive(Boolean(autoPlayOnLoad && !isLocked));
-    if (iframeLoadTimerRef.current) {
-      window.clearTimeout(iframeLoadTimerRef.current);
-      iframeLoadTimerRef.current = null;
-    }
-  }, [autoPlayOnLoad, episode.durationSeconds, episode.id, isLocked]);
-
-  // Fetch exact video duration directly from Odysee API so auto-next always matches real length
-  useEffect(() => {
-    if (isLocked || !isOdysee || !effectiveIframeUrl) return;
-    let cancelled = false;
-    void resolveOdyseeMetadataPublic(effectiveIframeUrl).then((meta) => {
-      if (cancelled || !meta.ok || !meta.durationSeconds) return;
-      setResolvedOdyseeDuration(meta.durationSeconds);
-      setTotalSeconds(meta.durationSeconds);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [effectiveIframeUrl, isLocked, isOdysee]);
+  }, [episode.durationSeconds, episode.id]);
 
   // YouTube IFrame API (with automatic direct-iframe fallback if API script is blocked)
   useEffect(() => {
@@ -466,7 +380,7 @@ export function EpisodeEmbedPlayer({
         videoId: youtubeVideoId,
         host: 'https://www.youtube-nocookie.com',
         playerVars: {
-          autoplay: autoPlayOnLoad ? 1 : 0,
+          autoplay: 0,
           rel: 0,
           modestbranding: 1,
           playsinline: 1,
@@ -476,9 +390,6 @@ export function EpisodeEmbedPlayer({
           onReady: (event) => {
             const dur = event.target.getDuration?.() || episode.durationSeconds || 0;
             if (dur > 0) setTotalSeconds(Math.floor(dur));
-            if (autoPlayOnLoad) {
-              event.target.playVideo?.();
-            }
           },
           onStateChange: (event) => {
             const playingState = window.YT?.PlayerState?.PLAYING ?? 1;
@@ -502,7 +413,6 @@ export function EpisodeEmbedPlayer({
 
             if (event.data === endedState) {
               localStorage.removeItem(progressStorageKey);
-              triggerEpisodeEnded();
             }
           },
         },
@@ -517,109 +427,42 @@ export function EpisodeEmbedPlayer({
         ytPlayerRef.current = null;
       }
     };
-  }, [
-    autoPlayOnLoad,
-    containerId,
-    episode.durationSeconds,
-    isLocked,
-    progressStorageKey,
-    triggerEpisodeEnded,
-    youtubeVideoId,
-  ]);
+  }, [containerId, episode.durationSeconds, isLocked, progressStorageKey, youtubeVideoId]);
 
-  // Multi-provider iframe postMessage listener (Vimeo, Dailymotion, Bunny, Cloudflare, Streamable, Odysee)
+  // Vimeo postMessage playback progress listener
   useEffect(() => {
-    if (isLocked || !effectiveIframeUrl) {
+    if (isLocked || !isVimeo || !effectiveIframeUrl) {
       return;
     }
 
-    const trustedOrigins = [
-      'vimeo.com',
-      'odysee.com',
-      'dailymotion.com',
-      'mediadelivery.net',
-      'videodelivery.net',
-      'streamable.com',
-      'wistia.com',
-      'wistia.net',
-      'twitch.tv',
-      'mux.com',
-    ];
-
     const handleMessage = (event: MessageEvent) => {
-      const originLower = (event.origin || '').toLowerCase();
-      if (!trustedOrigins.some((domain) => originLower.includes(domain))) return;
-
+      if (!event.origin.includes('vimeo.com')) return;
       try {
-        const raw = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
-        if (!raw || typeof raw !== 'object') return;
-        const payload = raw as {
-          event?: string;
-          type?: string;
-          method?: string;
-          data?: { seconds?: number; currentTime?: number; duration?: number };
-          seconds?: number;
-          duration?: number;
-        };
+        const data =
+          typeof event.data === 'string'
+            ? (JSON.parse(event.data) as {
+                event?: string;
+                data?: { seconds?: number; duration?: number };
+              })
+            : (event.data as {
+                event?: string;
+                data?: { seconds?: number; duration?: number };
+              });
 
-        const evtName = String(payload.event || payload.type || '').toLowerCase();
-
-        if (isVimeo && evtName === 'ready') {
-          setIframeEndedSupported(true);
+        if (!data || typeof data !== 'object') return;
+        if (data.event === 'ready') {
           const targetWindow = vimeoIframeRef.current?.contentWindow;
-          targetWindow?.postMessage(
-            JSON.stringify({ method: 'addEventListener', value: 'finish' }),
-            '*',
-          );
           targetWindow?.postMessage(
             JSON.stringify({ method: 'addEventListener', value: 'playProgress' }),
             '*',
           );
-          if (autoPlayOnLoad) {
-            targetWindow?.postMessage(JSON.stringify({ method: 'play' }), '*');
+        } else if (data.event === 'playProgress' && data.data) {
+          if (typeof data.data.seconds === 'number') {
+            setCurrentSeconds(Math.floor(data.data.seconds));
           }
-          return;
-        }
-
-        if (evtName === 'play' || evtName === 'playing') {
-          setWatchTimerActive(true);
-          setWatchTimerPaused(false);
-          return;
-        }
-
-        if (evtName === 'pause' || evtName === 'paused') {
-          setWatchTimerPaused(true);
-          return;
-        }
-
-        if (evtName === 'playprogress' || evtName === 'timeupdate') {
-          setIframeEndedSupported(true);
-          const sec =
-            typeof payload.data?.seconds === 'number'
-              ? payload.data.seconds
-              : typeof payload.data?.currentTime === 'number'
-                ? payload.data.currentTime
-                : payload.seconds;
-          const dur =
-            typeof payload.data?.duration === 'number' ? payload.data.duration : payload.duration;
-          if (typeof sec === 'number' && Number.isFinite(sec)) {
-            setCurrentSeconds(Math.floor(sec));
+          if (typeof data.data.duration === 'number' && data.data.duration > 0) {
+            setTotalSeconds(Math.floor(data.data.duration));
           }
-          if (typeof dur === 'number' && Number.isFinite(dur) && dur > 0) {
-            setTotalSeconds(Math.floor(dur));
-          }
-          return;
-        }
-
-        if (
-          evtName === 'finish' ||
-          evtName === 'ended' ||
-          evtName === 'complete' ||
-          evtName === 'video_end' ||
-          evtName === 'video-ended'
-        ) {
-          setIframeEndedSupported(true);
-          triggerEpisodeEnded();
         }
       } catch {
         // Ignore unrelated postMessage frames
@@ -628,78 +471,7 @@ export function EpisodeEmbedPlayer({
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [autoPlayOnLoad, effectiveIframeUrl, isLocked, isVimeo, triggerEpisodeEnded]);
-
-  const effectiveDurationSeconds =
-    resolvedOdyseeDuration && resolvedOdyseeDuration > 0
-      ? resolvedOdyseeDuration
-      : episode.durationSeconds;
-
-  // Automatic duration-based watch timer for Odysee & iframes without cross-origin ended events
-  const usesDurationAutoNext = Boolean(
-    !isLocked &&
-      hasNextEpisode &&
-      autoNextEnabled &&
-      (!youtubeVideoId || ytApiUnavailable) &&
-      !isVimeo &&
-      !iframeEndedSupported &&
-      effectiveDurationSeconds > 0,
-  );
-
-  // Ensure watch timer starts reliably on both mobile & desktop even if cross-origin iframe taps skip window.blur
-  useEffect(() => {
-    if (!usesDurationAutoNext || watchTimerActive) return;
-    const fallbackTimer = window.setTimeout(() => {
-      if (!document.hidden) {
-        setWatchTimerActive(true);
-      }
-    }, 2500);
-    return () => window.clearTimeout(fallbackTimer);
-  }, [usesDurationAutoNext, watchTimerActive]);
-
-  const handleGenericIframeLoad = useCallback(() => {
-    if (isLocked || youtubeVideoId || isVimeo) return;
-    if (iframeLoadTimerRef.current) {
-      window.clearTimeout(iframeLoadTimerRef.current);
-    }
-    iframeLoadTimerRef.current = window.setTimeout(() => {
-      if (!document.hidden) {
-        setWatchTimerActive(true);
-      }
-    }, 1000);
-  }, [isLocked, isVimeo, youtubeVideoId]);
-
-  useEffect(() => {
-    if (
-      !usesDurationAutoNext ||
-      !watchTimerActive ||
-      watchTimerPaused ||
-      blackoutActive
-    ) {
-      return;
-    }
-
-    const timer = window.setInterval(() => {
-      if (document.hidden) return;
-      setWatchElapsedSeconds((prev) => prev + 1);
-    }, 1000);
-
-    return () => window.clearInterval(timer);
-  }, [blackoutActive, usesDurationAutoNext, watchTimerActive, watchTimerPaused]);
-
-  useEffect(() => {
-    if (!usesDurationAutoNext || !watchTimerActive) return;
-    setCurrentSeconds(Math.min(effectiveDurationSeconds, watchElapsedSeconds));
-    if (watchElapsedSeconds >= effectiveDurationSeconds) {
-      triggerEpisodeEnded();
-    }
-  }, [
-    effectiveDurationSeconds,
-    triggerEpisodeEnded,
-    usesDurationAutoNext,
-    watchElapsedSeconds,
-    watchTimerActive,
-  ]);
+  }, [effectiveIframeUrl, isLocked, isVimeo]);
 
   const portraitBoxClass =
     'w-full max-w-[min(100%,calc(84dvh*9/16))] mx-auto aspect-[9/16]';
@@ -902,9 +674,9 @@ export function EpisodeEmbedPlayer({
             </div>
           ) : youtubeVideoId ? (
             <iframe
-              src={`https://www.youtube-nocookie.com/embed/${youtubeVideoId}?rel=0&modestbranding=1&playsinline=1${autoPlayOnLoad ? '&autoplay=1' : ''}`}
+              src={`https://www.youtube-nocookie.com/embed/${youtubeVideoId}?rel=0&modestbranding=1&playsinline=1`}
               title={episode.title}
-              allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
               allowFullScreen
               referrerPolicy="strict-origin-when-cross-origin"
               className="w-full h-full border-0 bg-black"
@@ -912,10 +684,9 @@ export function EpisodeEmbedPlayer({
           ) : (
             <iframe
               ref={vimeoIframeRef}
-              onLoad={handleGenericIframeLoad}
-              src={buildAutoPlayEmbedUrl(effectiveIframeUrl, isVimeo, autoPlayOnLoad)}
+              src={isVimeo ? buildSafeVimeoEmbedUrl(effectiveIframeUrl) : effectiveIframeUrl}
               title={episode.title}
-              allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
               allowFullScreen
               referrerPolicy="strict-origin-when-cross-origin"
               className={`w-full h-full border-0 ${bloggerPostUrl ? 'bg-white' : 'bg-black'}`}
@@ -966,124 +737,21 @@ export function EpisodeEmbedPlayer({
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
-          {hasNextEpisode && onToggleAutoNext && (
-            <button
-              type="button"
-              onClick={onToggleAutoNext}
-              className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
-                autoNextEnabled
-                  ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
-                  : 'bg-zinc-900 border border-white/10 text-zinc-400 hover:text-white'
-              }`}
-            >
-              <Repeat className="w-3.5 h-3.5" />
-              <span>
-                {language === 'bn'
-                  ? autoNextEnabled
-                    ? 'অটো-নেক্সট চালু'
-                    : 'অটো-নেক্সট বন্ধ'
-                  : language === 'hi'
-                    ? autoNextEnabled
-                      ? 'ऑटो-नेक्स्ट चालू'
-                      : 'ऑटो-नेक्स्ट बंद'
-                    : autoNextEnabled
-                      ? 'Auto-Next On'
-                      : 'Auto-Next Off'}
-              </span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => void handleToggleFullscreen()}
-            className="min-h-[34px] px-3.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-          >
-            <Maximize2 className="w-3.5 h-3.5" />
-            <span>
-              {language === 'bn'
-                ? 'ফুল স্ক্রিন দেখুন'
-                : language === 'hi'
-                  ? 'फुल स्क्रीन देखें'
-                  : 'Full Screen'}
-            </span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => void handleToggleFullscreen()}
+          className="min-h-[34px] px-3.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+          <span>
+            {language === 'bn'
+              ? 'ফুল স্ক্রিন দেখুন'
+              : language === 'hi'
+                ? 'फुल स्क्रीन देखें'
+                : 'Full Screen'}
+          </span>
+        </button>
       </div>
-
-      {/* Auto-Next Countdown Bar for duration-tracked embeds (e.g. Odysee) */}
-      {usesDurationAutoNext && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#141418] border border-white/10 px-3.5 py-2 text-xs">
-          <div className="flex items-center gap-2 text-zinc-300">
-            <span
-              className={`w-2 h-2 rounded-full ${
-                watchTimerActive && !watchTimerPaused
-                  ? 'bg-emerald-400 animate-pulse'
-                  : 'bg-amber-400'
-              }`}
-            />
-            {watchTimerActive ? (
-              <span className="font-mono-tabular">
-                {language === 'bn'
-                  ? `পরবর্তী এপিসোড আসবে: ${formatDuration(Math.max(0, effectiveDurationSeconds - watchElapsedSeconds))} পর`
-                  : language === 'hi'
-                    ? `अगला एपिसोड आएगा: ${formatDuration(Math.max(0, effectiveDurationSeconds - watchElapsedSeconds))} में`
-                    : `Next episode in ${formatDuration(Math.max(0, effectiveDurationSeconds - watchElapsedSeconds))}`}
-              </span>
-            ) : (
-              <span>
-                {language === 'bn'
-                  ? 'ভিডিও প্লে করলে অটো-নেক্সট টাইমার চালু হবে'
-                  : language === 'hi'
-                    ? 'वीडियो चलाने पर ऑटो-नेक्स्ट टाइमर शुरू होगा'
-                    : 'Auto-Next timer starts when you play'}
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                if (!watchTimerActive) {
-                  setWatchTimerActive(true);
-                  setWatchTimerPaused(false);
-                } else {
-                  setWatchTimerPaused((prev) => !prev);
-                }
-              }}
-              className="min-h-[30px] px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 inline-flex items-center gap-1 transition-colors"
-            >
-              {watchTimerActive && !watchTimerPaused ? (
-                <>
-                  <Pause className="w-3 h-3" />
-                  <span>
-                    {language === 'bn' ? 'বিরতি' : language === 'hi' ? 'रोकें' : 'Pause'}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Play className="w-3 h-3" />
-                  <span>
-                    {language === 'bn' ? 'চালু' : language === 'hi' ? 'शुरू' : 'Start'}
-                  </span>
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={triggerEpisodeEnded}
-              className="min-h-[30px] px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-200 inline-flex items-center gap-1 transition-colors"
-            >
-              <span>
-                {language === 'bn' ? 'এখনই নেক্সট' : language === 'hi' ? 'अभी अगला' : 'Next Now'}
-              </span>
-              <SkipForward className="w-3 h-3" />
-            </button>
-          </div>
-        </div>
-      )}
 
       {supportsPlaybackTelemetry && totalSeconds > 0 && (
         <div className="flex items-center gap-3 text-xs text-zinc-400 tabular-nums">
