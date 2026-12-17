@@ -40,8 +40,14 @@ export function AdminAdsPanel({
   campaigns: AdCampaign[];
   onReload: () => Promise<void>;
 }) {
-  const { settings, refreshSettings } = useApp();
-  const monetagEnabled = settings.monetagEnabled !== false;
+  const {
+    settings,
+    refreshSettings,
+    firebaseAdminAuthorized,
+    firebaseConnecting,
+    connectFirebaseAdmin,
+  } = useApp();
+  const monetagEnabled = settings.monetagEnabled === true;
   const [togglingMonetag, setTogglingMonetag] = useState(false);
 
   const [editing, setEditing] = useState<CampaignFormState | null>(null);
@@ -204,55 +210,73 @@ export function AdminAdsPanel({
       )}
 
       {/* Monetag Ads Master On/Off Switch */}
-      <div className="rounded-2xl bg-[#141418] border border-white/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h3 className="text-base font-semibold text-white flex items-center gap-2">
-              <Power
-                className={`w-4 h-4 ${monetagEnabled ? 'text-emerald-400' : 'text-zinc-500'}`}
-              />
-              <span>Monetag Ads Master Switch</span>
-            </h3>
-            <span
-              className={`text-xs font-medium px-2.5 py-0.5 rounded-lg border ${
+      <div className="rounded-2xl bg-[#141418] border border-white/10 p-5 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h3 className="text-base font-semibold text-white flex items-center gap-2">
+                <Power
+                  className={`w-4 h-4 ${monetagEnabled ? 'text-emerald-400' : 'text-zinc-500'}`}
+                />
+                <span>Monetag Ads Master Switch</span>
+              </h3>
+              <span
+                className={`text-xs font-medium px-2.5 py-0.5 rounded-lg border ${
+                  monetagEnabled
+                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                    : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                }`}
+              >
+                {monetagEnabled ? 'ON — Ads Active' : 'OFF — Ads Disabled'}
+              </span>
+            </div>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              When ON, all Monetag Multitag ads (Zone 324691) run across the site. Turn OFF to keep
+              all Monetag ads disabled for every visitor.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="text-xs font-mono-tabular text-zinc-300">
+              {togglingMonetag ? 'Saving...' : monetagEnabled ? 'ON' : 'OFF'}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={monetagEnabled}
+              aria-label="Toggle Monetag Ads"
+              disabled={togglingMonetag || !firebaseAdminAuthorized}
+              onClick={() => void handleToggleMonetag()}
+              className={`relative inline-flex h-7 w-13 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500 disabled:opacity-50 disabled:cursor-not-allowed ${
                 monetagEnabled
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                  : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                  ? 'bg-emerald-600 border-emerald-500/40'
+                  : 'bg-zinc-800 border-white/10'
               }`}
             >
-              {monetagEnabled ? 'ON — Ads Active' : 'OFF — Ads Disabled'}
-            </span>
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                  monetagEnabled ? 'translate-x-7' : 'translate-x-1'
+                }`}
+              />
+            </button>
           </div>
-          <p className="text-xs text-zinc-400 leading-relaxed">
-            When ON, all Monetag Multitag ads (Zone 324691) run across the site. Turn OFF to keep
-            all Monetag ads disabled for every visitor.
-          </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
-          <span className="text-xs font-mono-tabular text-zinc-300">
-            {togglingMonetag ? 'Saving...' : monetagEnabled ? 'ON' : 'OFF'}
-          </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={monetagEnabled}
-            aria-label="Toggle Monetag Ads"
-            disabled={togglingMonetag}
-            onClick={() => void handleToggleMonetag()}
-            className={`relative inline-flex h-7 w-13 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500 disabled:opacity-50 ${
-              monetagEnabled
-                ? 'bg-emerald-600 border-emerald-500/40'
-                : 'bg-zinc-800 border-white/10'
-            }`}
-          >
-            <span
-              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                monetagEnabled ? 'translate-x-7' : 'translate-x-1'
-              }`}
-            />
-          </button>
-        </div>
+        {!firebaseAdminAuthorized && (
+          <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-amber-200">
+            <span>
+              Connect Cloud Database (Firestore) first to save Monetag ON/OFF changes permanently.
+            </span>
+            <button
+              type="button"
+              disabled={firebaseConnecting}
+              onClick={() => void connectFirebaseAdmin()}
+              className="min-h-[32px] px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-100 font-semibold shrink-0 disabled:opacity-50"
+            >
+              {firebaseConnecting ? 'Connecting...' : 'Connect Cloud Database'}
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

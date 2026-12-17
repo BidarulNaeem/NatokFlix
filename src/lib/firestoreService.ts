@@ -235,33 +235,51 @@ export async function isFirebaseUserAuthorizedAdmin(user: User | null): Promise<
 
 // --- Public Read Queries (Firestore Source of Truth) ---
 
+export function parseWebsiteSettingsData(
+  raw: Partial<WebsiteSettings> | undefined,
+): WebsiteSettings {
+  const data = raw || {};
+  return {
+    siteName: data.siteName || DEFAULT_WEBSITE_SETTINGS.siteName,
+    siteNameBn: data.siteNameBn || DEFAULT_WEBSITE_SETTINGS.siteNameBn,
+    logoUrl: data.logoUrl || '',
+    featuredDramaId: data.featuredDramaId || '',
+    categories:
+      Array.isArray(data.categories) && data.categories.length > 0
+        ? data.categories
+        : DEFAULT_WEBSITE_SETTINGS.categories,
+    seoTitle: data.seoTitle || DEFAULT_WEBSITE_SETTINGS.seoTitle,
+    seoDescription: data.seoDescription || DEFAULT_WEBSITE_SETTINGS.seoDescription,
+    defaultLanguage: normalizeLanguageValue(data.defaultLanguage),
+    unlockPolicy:
+      data.unlockPolicy === 'session_only' ? 'session_only' : 'account_persistent',
+    monetagEnabled:
+      typeof data.monetagEnabled === 'boolean' ? data.monetagEnabled : true,
+    updatedAt: data.updatedAt ?? null,
+  };
+}
+
 export async function fetchWebsiteSettings(): Promise<WebsiteSettings> {
+  const settingsRef = doc(db, 'websiteSettings', 'global');
   try {
-    const snap = await withFirestoreRetry(() => getDoc(doc(db, 'websiteSettings', 'global')));
+    const snap = await withFirestoreRetry(() => getDocFromServer(settingsRef));
     if (!snap.exists()) {
       return DEFAULT_WEBSITE_SETTINGS;
     }
-    const data = snap.data() as Partial<WebsiteSettings>;
-    return {
-      siteName: data.siteName || DEFAULT_WEBSITE_SETTINGS.siteName,
-      siteNameBn: data.siteNameBn || DEFAULT_WEBSITE_SETTINGS.siteNameBn,
-      logoUrl: data.logoUrl || '',
-      featuredDramaId: data.featuredDramaId || '',
-      categories:
-        Array.isArray(data.categories) && data.categories.length > 0
-          ? data.categories
-          : DEFAULT_WEBSITE_SETTINGS.categories,
-      seoTitle: data.seoTitle || DEFAULT_WEBSITE_SETTINGS.seoTitle,
-      seoDescription: data.seoDescription || DEFAULT_WEBSITE_SETTINGS.seoDescription,
-      defaultLanguage: normalizeLanguageValue(data.defaultLanguage),
-      unlockPolicy:
-        data.unlockPolicy === 'session_only' ? 'session_only' : 'account_persistent',
-      monetagEnabled:
-        typeof data.monetagEnabled === 'boolean' ? data.monetagEnabled : true,
-      updatedAt: data.updatedAt ?? null,
-    };
+    return parseWebsiteSettingsData(snap.data() as Partial<WebsiteSettings>);
   } catch {
-    return DEFAULT_WEBSITE_SETTINGS;
+    try {
+      const cachedSnap = await getDoc(settingsRef);
+      if (cachedSnap.exists()) {
+        return parseWebsiteSettingsData(cachedSnap.data() as Partial<WebsiteSettings>);
+      }
+    } catch {
+      // Fall through to fail-closed defaults
+    }
+    return {
+      ...DEFAULT_WEBSITE_SETTINGS,
+      monetagEnabled: false,
+    };
   }
 }
 

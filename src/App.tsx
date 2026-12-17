@@ -21,7 +21,11 @@ import { SearchPage } from './pages/SearchPage';
 const MONETAG_SCRIPT_SRC = 'https://quge5.com/88/tag.min.js';
 const MONETAG_ZONE_ID = '324691';
 
-function removeMonetagScripts() {
+interface WindowWithMonetag extends Window {
+  __natokflixMonetagInjected?: boolean;
+}
+
+function purgeMonetagArtifacts() {
   const selectors = [
     'script[data-natokflix-monetag="true"]',
     'script[src*="quge5.com"]',
@@ -30,17 +34,43 @@ function removeMonetagScripts() {
   document.querySelectorAll(selectors.join(', ')).forEach((node) => {
     node.parentNode?.removeChild(node);
   });
+
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    void navigator.serviceWorker
+      .getRegistrations()
+      .then((registrations) => {
+        registrations.forEach((reg) => {
+          const scriptUrl =
+            reg.active?.scriptURL || reg.waiting?.scriptURL || reg.installing?.scriptURL || '';
+          if (scriptUrl && !scriptUrl.endsWith('/sw.js')) {
+            void reg.unregister();
+          }
+        });
+      })
+      .catch(() => {});
+  }
 }
 
 function MonetagScriptController({ isAdminRoute }: { isAdminRoute: boolean }) {
   const { settings, settingsLoaded } = useApp();
-  const monetagEnabled = settings.monetagEnabled !== false;
+  const monetagEnabled = settings.monetagEnabled === true;
 
   useEffect(() => {
     if (!settingsLoaded) return;
 
-    if (!monetagEnabled || isAdminRoute) {
-      removeMonetagScripts();
+    const win = window as WindowWithMonetag;
+
+    if (!monetagEnabled) {
+      purgeMonetagArtifacts();
+      if (!isAdminRoute && win.__natokflixMonetagInjected) {
+        win.__natokflixMonetagInjected = false;
+        window.location.reload();
+      }
+      return;
+    }
+
+    if (isAdminRoute) {
+      purgeMonetagArtifacts();
       return;
     }
 
@@ -52,8 +82,20 @@ function MonetagScriptController({ isAdminRoute }: { isAdminRoute: boolean }) {
       script.async = true;
       script.setAttribute('data-cfasync', 'false');
       script.setAttribute('data-natokflix-monetag', 'true');
+      win.__natokflixMonetagInjected = true;
       document.head.appendChild(script);
     }
+  }, [settingsLoaded, monetagEnabled, isAdminRoute]);
+
+  useEffect(() => {
+    if (!settingsLoaded || monetagEnabled || isAdminRoute) return;
+    const handlePageShow = (e: PageTransitionEvent) => {
+      if (e.persisted || (window as WindowWithMonetag).__natokflixMonetagInjected) {
+        window.location.reload();
+      }
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
   }, [settingsLoaded, monetagEnabled, isAdminRoute]);
 
   return null;

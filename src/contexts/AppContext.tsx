@@ -1,14 +1,17 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import { doc, onSnapshot } from 'firebase/firestore';
 import {
   ADMIN_OWNER_EMAIL,
   auth,
   createGoogleAuthProvider,
+  db,
 } from '../lib/firebase';
 import {
   DEFAULT_WEBSITE_SETTINGS,
   fetchWebsiteSettings,
   isFirebaseUserAuthorizedAdmin,
+  parseWebsiteSettingsData,
   verifyAndBootstrapFirebaseAdmin,
 } from '../lib/firestoreService';
 import type { Episode, Language, WebsiteSettings } from '../types/drama';
@@ -166,6 +169,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     void refreshSettings();
     void refreshAdminSession();
   }, [refreshSettings, refreshAdminSession]);
+
+  useEffect(() => {
+    const settingsRef = doc(db, 'websiteSettings', 'global');
+    const unsubscribe = onSnapshot(
+      settingsRef,
+      (snap) => {
+        if (!snap.exists()) {
+          setSettings(DEFAULT_WEBSITE_SETTINGS);
+          setSettingsLoaded(true);
+          return;
+        }
+        const loaded = parseWebsiteSettingsData(snap.data() as Partial<WebsiteSettings>);
+        setSettings(loaded);
+        setSettingsLoaded(true);
+        if (loaded.seoTitle) {
+          document.title = loaded.seoTitle;
+        }
+      },
+      () => {
+        // Keep current state if snapshot listener is transiently interrupted
+      },
+    );
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {

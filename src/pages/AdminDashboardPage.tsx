@@ -14,7 +14,7 @@ import {
   Settings,
   Shield,
 } from 'lucide-react';
-import { Link, Navigate } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import { AdminAdsPanel } from '../components/admin/AdminAdsPanel';
 import { AdminDramasPanel } from '../components/admin/AdminDramasPanel';
 import { AdminEpisodesPanel } from '../components/admin/AdminEpisodesPanel';
@@ -181,13 +181,13 @@ export function AdminDashboardPage() {
             )}
           </div>
           <div className="flex items-center gap-2">
-            <Link
-              to="/"
+            <a
+              href="/"
               className="flex-1 min-h-[36px] px-3 rounded-lg bg-zinc-900 border border-white/10 text-xs text-zinc-200 inline-flex items-center justify-center gap-1.5 hover:bg-zinc-800"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>View Site</span>
-            </Link>
+            </a>
             <button
               type="button"
               onClick={() => void logoutAdmin()}
@@ -226,13 +226,13 @@ export function AdminDashboardPage() {
               </span>
             )}
             <div className="flex items-center gap-2 lg:hidden">
-              <Link
-                to="/"
+              <a
+                href="/"
                 className="min-h-[36px] px-3 rounded-lg bg-zinc-900 border border-white/10 text-xs text-zinc-200 inline-flex items-center gap-1.5"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span>Site</span>
-              </Link>
+              </a>
               <button
                 type="button"
                 onClick={() => void logoutAdmin()}

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Check, Plus, Trash2, Upload } from 'lucide-react';
+import { useApp } from '../../contexts/AppContext';
 import { formatReadableFirestoreError } from '../../lib/firebase';
 import {
   saveWebsiteSettingsAdmin,
+  setMonetagEnabledAdmin,
   uploadImageToStorage,
 } from '../../lib/firestoreService';
 import { SCHEMA_LIMITS } from '../../lib/validation';
@@ -17,9 +19,11 @@ export function AdminSettingsPanel({
   dramas: Drama[];
   onSaved: () => Promise<void>;
 }) {
+  const { refreshSettings, firebaseAdminAuthorized } = useApp();
   const [form, setForm] = useState<WebsiteSettings>(initialSettings);
   const [newCategory, setNewCategory] = useState('');
   const [saving, setSaving] = useState(false);
+  const [togglingMonetag, setTogglingMonetag] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -54,6 +58,24 @@ export function AdminSettingsPanel({
       setErrorMsg(formatReadableFirestoreError(err, 'Logo upload failed.'));
     } finally {
       setUploadingLogo(false);
+    }
+  };
+
+  const handleToggleMonetagImmediate = async () => {
+    if (togglingMonetag) return;
+    const nextEnabled = form.monetagEnabled === false;
+    setTogglingMonetag(true);
+    setErrorMsg(null);
+    setSavedToast(false);
+    try {
+      await setMonetagEnabledAdmin(nextEnabled);
+      setForm((prev) => ({ ...prev, monetagEnabled: nextEnabled }));
+      await refreshSettings();
+      setSavedToast(true);
+    } catch (err) {
+      setErrorMsg(formatReadableFirestoreError(err, 'Failed to update Monetag ads status.'));
+    } finally {
+      setTogglingMonetag(false);
     }
   };
 
@@ -199,33 +221,29 @@ export function AdminSettingsPanel({
           <div className="space-y-0.5">
             <p className="text-sm font-medium text-white">Monetag Ads (Multitag Zone 324691)</p>
             <p className="text-xs text-zinc-400">
-              Enable or disable all Monetag ads globally across the website.
+              Enable or disable all Monetag ads globally across the website (saves immediately).
             </p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
             <span className="text-xs font-mono-tabular text-zinc-300">
-              {form.monetagEnabled !== false ? 'ON' : 'OFF'}
+              {togglingMonetag ? 'Saving...' : form.monetagEnabled === true ? 'ON' : 'OFF'}
             </span>
             <button
               type="button"
               role="switch"
-              aria-checked={form.monetagEnabled !== false}
+              aria-checked={form.monetagEnabled === true}
               aria-label="Toggle Monetag Ads in Website Settings"
-              onClick={() =>
-                setForm((prev) => ({
-                  ...prev,
-                  monetagEnabled: prev.monetagEnabled === false,
-                }))
-              }
-              className={`relative inline-flex h-7 w-13 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500 ${
-                form.monetagEnabled !== false
+              disabled={togglingMonetag || !firebaseAdminAuthorized}
+              onClick={() => void handleToggleMonetagImmediate()}
+              className={`relative inline-flex h-7 w-13 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500 disabled:opacity-50 disabled:cursor-not-allowed ${
+                form.monetagEnabled === true
                   ? 'bg-emerald-600 border-emerald-500/40'
                   : 'bg-zinc-800 border-white/10'
               }`}
             >
               <span
                 className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                  form.monetagEnabled !== false ? 'translate-x-7' : 'translate-x-1'
+                  form.monetagEnabled === true ? 'translate-x-7' : 'translate-x-1'
                 }`}
               />
             </button>
