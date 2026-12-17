@@ -23,10 +23,17 @@ export function DramaDetailsPage() {
   const [campaigns, setCampaigns] = useState<AdCampaign[]>([]);
   const [activeEpisodeId, setActiveEpisodeId] = useState<string | null>(null);
   const [unlockTargetEpisode, setUnlockTargetEpisode] = useState<Episode | null>(null);
+  const [autoNextEnabled, setAutoNextEnabled] = useState(true);
+  const [autoPlayOnLoad, setAutoPlayOnLoad] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const episodeRowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const initialRequestedEpRef = useRef<string | null>(searchParams.get('ep'));
+
+  useEffect(() => {
+    initialRequestedEpRef.current = searchParams.get('ep');
+  }, [dramaId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!dramaId) return;
@@ -35,6 +42,7 @@ export function DramaDetailsPage() {
       if (!dramaId) return;
       setLoading(true);
       setError(null);
+      setAutoPlayOnLoad(false);
       try {
         const [dramaDoc, epList, campList] = await Promise.all([
           fetchPublishedDramaById(dramaId),
@@ -53,7 +61,7 @@ export function DramaDetailsPage() {
         setEpisodes(scopedEpisodes);
         setCampaigns(campList);
 
-        const requestedEpId = searchParams.get('ep');
+        const requestedEpId = initialRequestedEpRef.current;
         if (requestedEpId && scopedEpisodes.some((e) => e.id === requestedEpId)) {
           setActiveEpisodeId(requestedEpId);
         } else if (scopedEpisodes.length > 0) {
@@ -71,7 +79,19 @@ export function DramaDetailsPage() {
     return () => {
       cancelled = true;
     };
-  }, [dramaId, searchParams]);
+  }, [dramaId]);
+
+  useEffect(() => {
+    if (episodes.length === 0) return;
+    const requestedEpId = searchParams.get('ep');
+    if (
+      requestedEpId &&
+      requestedEpId !== activeEpisodeId &&
+      episodes.some((e) => e.id === requestedEpId)
+    ) {
+      setActiveEpisodeId(requestedEpId);
+    }
+  }, [activeEpisodeId, episodes, searchParams]);
 
   const activeEpisode = useMemo(
     () => episodes.find((e) => e.id === activeEpisodeId) || episodes[0] || null,
@@ -101,8 +121,9 @@ export function DramaDetailsPage() {
   );
 
   const selectEpisode = (ep: Episode) => {
+    setAutoPlayOnLoad(isEpisodeUnlocked(ep));
     setActiveEpisodeId(ep.id);
-    setSearchParams({ ep: ep.id });
+    setSearchParams({ ep: ep.id }, { replace: true });
     if (!isEpisodeUnlocked(ep)) {
       setUnlockTargetEpisode(ep);
     }
@@ -112,12 +133,14 @@ export function DramaDetailsPage() {
     if (!nextEpisode) return;
     const nextRow = episodeRowRefs.current[nextEpisode.id];
     if (nextRow) {
-      nextRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      nextRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
+    const nextUnlocked = isEpisodeUnlocked(nextEpisode);
+    setAutoPlayOnLoad(nextUnlocked);
     setActiveEpisodeId(nextEpisode.id);
-    setSearchParams({ ep: nextEpisode.id });
-    if (!isEpisodeUnlocked(nextEpisode)) {
-      // Never auto-play a locked episode; show professional unlock modal instead
+    setSearchParams({ ep: nextEpisode.id }, { replace: true });
+    if (!nextUnlocked) {
+      // Never auto-play a locked episode; show unlock modal instead
       setUnlockTargetEpisode(nextEpisode);
     }
   }, [isEpisodeUnlocked, nextEpisode, setSearchParams]);
@@ -233,6 +256,10 @@ export function DramaDetailsPage() {
               <EpisodeEmbedPlayer
                 episode={activeEpisode}
                 isLocked={activeEpisodeLocked}
+                hasNextEpisode={Boolean(nextEpisode)}
+                autoNextEnabled={autoNextEnabled}
+                onToggleAutoNext={() => setAutoNextEnabled((prev) => !prev)}
+                autoPlayOnLoad={autoPlayOnLoad}
                 onRequestUnlock={() => setUnlockTargetEpisode(activeEpisode)}
                 onEpisodeEnded={handleEpisodeEnded}
               />
@@ -407,6 +434,7 @@ export function DramaDetailsPage() {
           campaign={resolveCampaignForEpisode(unlockTargetEpisode)}
           onClose={() => setUnlockTargetEpisode(null)}
           onUnlocked={() => {
+            setAutoPlayOnLoad(true);
             setUnlockTargetEpisode(null);
           }}
         />
