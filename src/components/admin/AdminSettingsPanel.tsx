@@ -137,7 +137,9 @@ export function AdminSettingsPanel({
         </div>
 
         <div className="space-y-2">
-          <label className="block text-xs text-zinc-300">Website Logo URL (Optional)</label>
+          <label className="block text-xs text-zinc-300">
+            Website Logo &amp; Favicon URL (Optional)
+          </label>
           <div className="flex flex-col sm:flex-row gap-3">
             <input
               maxLength={SCHEMA_LIMITS.URL_MAX}

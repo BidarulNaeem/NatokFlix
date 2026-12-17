@@ -14,6 +14,7 @@ import {
   parseWebsiteSettingsData,
   verifyAndBootstrapFirebaseAdmin,
 } from '../lib/firestoreService';
+import { isSafeHttpOrAssetUrl } from '../lib/validation';
 import type { Episode, Language, WebsiteSettings } from '../types/drama';
 
 interface SessionUnlockItem {
@@ -193,6 +194,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
     return unsubscribe;
   }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const rawLogo = (settings.logoUrl || '').trim();
+    const targetHref = rawLogo && isSafeHttpOrAssetUrl(rawLogo) ? rawLogo : '/favicon.svg';
+
+    document
+      .querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]')
+      .forEach((node) => {
+        node.parentNode?.removeChild(node);
+      });
+
+    const rels = ['icon', 'shortcut icon', 'apple-touch-icon'] as const;
+    rels.forEach((rel) => {
+      const link = document.createElement('link');
+      link.rel = rel;
+      link.href = targetHref;
+      link.referrerPolicy = 'no-referrer';
+      if (targetHref === '/favicon.svg' && rel === 'icon') {
+        link.type = 'image/svg+xml';
+      }
+      document.head.appendChild(link);
+    });
+  }, [settings.logoUrl]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
