@@ -478,6 +478,47 @@ export async function resolveBloggerPlayerPublic(
   };
 }
 
+export interface OdyseeMetadataDTO {
+  ok: boolean;
+  durationSeconds?: number;
+  title?: string;
+  thumbnailUrl?: string;
+}
+
+const odyseeMetadataClientCache = new Map<string, OdyseeMetadataDTO>();
+
+export async function resolveOdyseeMetadataPublic(
+  odyseeUrl: string,
+): Promise<OdyseeMetadataDTO> {
+  const key = odyseeUrl.trim();
+  if (!key) return { ok: false };
+  const cached = odyseeMetadataClientCache.get(key);
+  if (cached) return cached;
+
+  try {
+    const res = await fetch(`/api/odysee/metadata?url=${encodeURIComponent(key)}`, {
+      method: 'GET',
+    });
+    const payload = (await res.json().catch(() => ({}))) as Partial<OdyseeMetadataDTO>;
+    if (!res.ok || !payload.ok) {
+      return { ok: false };
+    }
+    const result: OdyseeMetadataDTO = {
+      ok: true,
+      durationSeconds:
+        typeof payload.durationSeconds === 'number' && payload.durationSeconds > 0
+          ? payload.durationSeconds
+          : undefined,
+      title: typeof payload.title === 'string' ? payload.title : undefined,
+      thumbnailUrl: typeof payload.thumbnailUrl === 'string' ? payload.thumbnailUrl : undefined,
+    };
+    odyseeMetadataClientCache.set(key, result);
+    return result;
+  } catch {
+    return { ok: false };
+  }
+}
+
 // --- Verified Admin Write Operations (Firestore Permanent Persistence) ---
 
 export async function saveDramaAdmin(

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Code2, Info, Link2, Lock, Upload, X } from 'lucide-react';
 import { formatReadableFirestoreError } from '../../lib/firebase';
 import {
   generateStableDocId,
+  resolveOdyseeMetadataPublic,
   saveEpisodeAdmin,
   uploadImageToStorage,
 } from '../../lib/firestoreService';
@@ -109,6 +110,8 @@ export function EpisodeFormModal({
   const [uploadingThumb, setUploadingThumb] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showEmbedHelp, setShowEmbedHelp] = useState(false);
+  const [detectedDurationSec, setDetectedDurationSec] = useState<number | null>(null);
+  const lastAutoDetectedUrlRef = useRef<string | null>(null);
 
   const parentDrama = dramas.find((d) => d.id === form.dramaId);
   const odyseeValidation = form.odyseeEmbedCode.trim()
@@ -117,6 +120,24 @@ export function EpisodeFormModal({
   const hasLegacySource = Boolean(
     form.legacyBloggerPostUrl || form.legacyEmbedUrl || form.legacyYoutubeUrl,
   );
+
+  const validatedOdyseeUrl = odyseeValidation?.ok ? odyseeValidation.embedUrl : '';
+  useEffect(() => {
+    if (!validatedOdyseeUrl || lastAutoDetectedUrlRef.current === validatedOdyseeUrl) return;
+    let cancelled = false;
+    void resolveOdyseeMetadataPublic(validatedOdyseeUrl).then((meta) => {
+      if (cancelled || !meta.ok || !meta.durationSeconds) return;
+      lastAutoDetectedUrlRef.current = validatedOdyseeUrl;
+      setDetectedDurationSec(meta.durationSeconds);
+      setForm((prev) => ({
+        ...prev,
+        durationSeconds: meta.durationSeconds || prev.durationSeconds,
+      }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [validatedOdyseeUrl]);
 
   const handleUploadThumbnail = async (file: File | undefined) => {
     if (!file) return;
@@ -445,7 +466,14 @@ export function EpisodeFormModal({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <label className="block space-y-1.5 text-xs text-zinc-300">
-            <span>Duration (Seconds)</span>
+            <span>
+              Duration (Seconds){' '}
+              {detectedDurationSec ? (
+                <span className="text-emerald-400 font-medium">
+                  · Auto-detected: {detectedDurationSec}s
+                </span>
+              ) : null}
+            </span>
             <input
               type="number"
               min={0}

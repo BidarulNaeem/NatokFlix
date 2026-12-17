@@ -31,6 +31,7 @@ import {
   resolveBloggerPostPlayer,
 } from './blogger.js';
 import { getAllowedEmbedDomains } from './embedSanitizer.js';
+import { resolveOdyseeMetadata } from './odysee.js';
 
 function resolveViewerKey(req: AuthenticatedRequest, clientSessionKey?: unknown): string {
   if (req.authUser?.uid) {
@@ -75,6 +76,24 @@ export function createApiApp(): express.Express {
     }
 
     res.setHeader('Cache-Control', 'public, max-age=180');
+    res.json(result);
+  });
+
+  // Public Odysee metadata resolver (extracts exact video duration for Auto-Next)
+  app.get('/api/odysee/metadata', async (req, res) => {
+    const targetUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    if (!targetUrl) {
+      res.status(400).json({ error: 'A valid Odysee URL is required.' });
+      return;
+    }
+
+    const result = await resolveOdyseeMetadata(targetUrl);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error || 'Could not resolve Odysee metadata.' });
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'public, max-age=1800');
     res.json(result);
   });
 

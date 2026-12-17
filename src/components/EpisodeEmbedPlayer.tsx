@@ -17,6 +17,7 @@ import {
 import { useApp } from '../contexts/AppContext';
 import {
   resolveBloggerPlayerPublic,
+  resolveOdyseeMetadataPublic,
   type BloggerPlayerResolutionDTO,
 } from '../lib/firestoreService';
 import { t } from '../lib/i18n';
@@ -172,6 +173,8 @@ export function EpisodeEmbedPlayer({
   const [watchTimerPaused, setWatchTimerPaused] = useState(false);
   const [watchElapsedSeconds, setWatchElapsedSeconds] = useState(0);
   const [iframeEndedSupported, setIframeEndedSupported] = useState(false);
+  const [resolvedOdyseeDuration, setResolvedOdyseeDuration] = useState<number | null>(null);
+  const iframeLoadTimerRef = useRef<number | null>(null);
 
   const directEmbed = resolveEpisodeEmbed(episode);
   const bloggerPostUrl = directEmbed ? '' : (episode.bloggerPostUrl || '').trim();
@@ -400,6 +403,9 @@ export function EpisodeEmbedPlayer({
   const youtubeVideoId =
     !bloggerPostUrl && effectiveIframeUrl ? extractYouTubeVideoId(effectiveIframeUrl) : null;
   const isVimeo = Boolean(!bloggerPostUrl && effectiveIframeUrl && isVimeoEmbedUrl(effectiveIframeUrl));
+  const isOdysee = Boolean(
+    !bloggerPostUrl && effectiveIframeUrl && extractOdyseeEmbedUrl(effectiveIframeUrl),
+  );
   const progressStorageKey = `natokflix_progress_${episode.id}`;
 
   useEffect(() => {
@@ -409,8 +415,27 @@ export function EpisodeEmbedPlayer({
     setWatchElapsedSeconds(0);
     setWatchTimerPaused(false);
     setIframeEndedSupported(false);
+    setResolvedOdyseeDuration(null);
     setWatchTimerActive(Boolean(autoPlayOnLoad && !isLocked));
+    if (iframeLoadTimerRef.current) {
+      window.clearTimeout(iframeLoadTimerRef.current);
+      iframeLoadTimerRef.current = null;
+    }
   }, [autoPlayOnLoad, episode.durationSeconds, episode.id, isLocked]);
+
+  // Fetch exact video duration directly from Odysee API so auto-next always matches real length
+  useEffect(() => {
+    if (isLocked || !isOdysee || !effectiveIframeUrl) return;
+    let cancelled = false;
+    void resolveOdyseeMetadataPublic(effectiveIframeUrl).then((meta) => {
+      if (cancelled || !meta.ok || !meta.durationSeconds) return;
+      setResolvedOdyseeDuration(meta.durationSeconds);
+      setTotalSeconds(meta.durationSeconds);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveIframeUrl, isLocked, isOdysee]);
 
   // YouTube IFrame API (with automatic direct-iframe fallback if API script is blocked)
   useEffect(() => {
@@ -605,6 +630,11 @@ export function EpisodeEmbedPlayer({
     return () => window.removeEventListener('message', handleMessage);
   }, [autoPlayOnLoad, effectiveIframeUrl, isLocked, isVimeo, triggerEpisodeEnded]);
 
+  const effectiveDurationSeconds =
+    resolvedOdyseeDuration && resolvedOdyseeDuration > 0
+      ? resolvedOdyseeDuration
+      : episode.durationSeconds;
+
   // Automatic duration-based watch timer for Odysee & iframes without cross-origin ended events
   const usesDurationAutoNext = Boolean(
     !isLocked &&
@@ -613,8 +643,31 @@ export function EpisodeEmbedPlayer({
       (!youtubeVideoId || ytApiUnavailable) &&
       !isVimeo &&
       !iframeEndedSupported &&
-      episode.durationSeconds > 0,
+      effectiveDurationSeconds > 0,
   );
+
+  // Ensure watch timer starts reliably on both mobile & desktop even if cross-origin iframe taps skip window.blur
+  useEffect(() => {
+    if (!usesDurationAutoNext || watchTimerActive) return;
+    const fallbackTimer = window.setTimeout(() => {
+      if (!document.hidden) {
+        setWatchTimerActive(true);
+      }
+    }, 2500);
+    return () => window.clearTimeout(fallbackTimer);
+  }, [usesDurationAutoNext, watchTimerActive]);
+
+  const handleGenericIframeLoad = useCallback(() => {
+    if (isLocked || youtubeVideoId || isVimeo) return;
+    if (iframeLoadTimerRef.current) {
+      window.clearTimeout(iframeLoadTimerRef.current);
+    }
+    iframeLoadTimerRef.current = window.setTimeout(() => {
+      if (!document.hidden) {
+        setWatchTimerActive(true);
+      }
+    }, 1000);
+  }, [isLocked, isVimeo, youtubeVideoId]);
 
   useEffect(() => {
     if (
@@ -636,12 +689,12 @@ export function EpisodeEmbedPlayer({
 
   useEffect(() => {
     if (!usesDurationAutoNext || !watchTimerActive) return;
-    setCurrentSeconds(Math.min(episode.durationSeconds, watchElapsedSeconds));
-    if (watchElapsedSeconds >= episode.durationSeconds) {
+    setCurrentSeconds(Math.min(effectiveDurationSeconds, watchElapsedSeconds));
+    if (watchElapsedSeconds >= effectiveDurationSeconds) {
       triggerEpisodeEnded();
     }
   }, [
-    episode.durationSeconds,
+    effectiveDurationSeconds,
     triggerEpisodeEnded,
     usesDurationAutoNext,
     watchElapsedSeconds,
@@ -859,6 +912,7 @@ export function EpisodeEmbedPlayer({
           ) : (
             <iframe
               ref={vimeoIframeRef}
+              onLoad={handleGenericIframeLoad}
               src={buildAutoPlayEmbedUrl(effectiveIframeUrl, isVimeo, autoPlayOnLoad)}
               title={episode.title}
               allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
@@ -971,10 +1025,10 @@ export function EpisodeEmbedPlayer({
             {watchTimerActive ? (
               <span className="font-mono-tabular">
                 {language === 'bn'
-                  ? `পরবর্তী এপিসোড আসবে: ${formatDuration(Math.max(0, episode.durationSeconds - watchElapsedSeconds))} পর`
+                  ? `পরবর্তী এপিসোড আসবে: ${formatDuration(Math.max(0, effectiveDurationSeconds - watchElapsedSeconds))} পর`
                   : language === 'hi'
-                    ? `अगला एपिसोड आएगा: ${formatDuration(Math.max(0, episode.durationSeconds - watchElapsedSeconds))} में`
-                    : `Next episode in ${formatDuration(Math.max(0, episode.durationSeconds - watchElapsedSeconds))}`}
+                    ? `अगला एपिसोड आएगा: ${formatDuration(Math.max(0, effectiveDurationSeconds - watchElapsedSeconds))} में`
+                    : `Next episode in ${formatDuration(Math.max(0, effectiveDurationSeconds - watchElapsedSeconds))}`}
               </span>
             ) : (
               <span>

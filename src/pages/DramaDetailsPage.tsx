@@ -29,6 +29,7 @@ export function DramaDetailsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const episodeRowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const playerSectionRef = useRef<HTMLDivElement | null>(null);
   const initialRequestedEpRef = useRef<string | null>(searchParams.get('ep'));
 
   useEffect(() => {
@@ -134,6 +135,9 @@ export function DramaDetailsPage() {
     const nextRow = episodeRowRefs.current[nextEpisode.id];
     if (nextRow) {
       nextRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    if (!document.fullscreenElement) {
+      playerSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
     const nextUnlocked = isEpisodeUnlocked(nextEpisode);
     setAutoPlayOnLoad(nextUnlocked);
@@ -250,7 +254,7 @@ export function DramaDetailsPage() {
       {/* Player + Chronological Episode List */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Video Player Column */}
-        <div className="lg:col-span-2 space-y-4">
+        <div ref={playerSectionRef} className="lg:col-span-2 space-y-4 scroll-mt-20">
           {activeEpisode ? (
             <>
               <EpisodeEmbedPlayer
