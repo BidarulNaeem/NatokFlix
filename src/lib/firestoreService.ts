@@ -60,6 +60,7 @@ export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
     'Watch Bengali and English short dramas online with seamless episode streaming.',
   defaultLanguage: 'en',
   unlockPolicy: 'account_persistent',
+  monetagEnabled: true,
 };
 
 export interface CatalogIntegrityReport {
@@ -255,6 +256,8 @@ export async function fetchWebsiteSettings(): Promise<WebsiteSettings> {
       defaultLanguage: normalizeLanguageValue(data.defaultLanguage),
       unlockPolicy:
         data.unlockPolicy === 'session_only' ? 'session_only' : 'account_persistent',
+      monetagEnabled:
+        typeof data.monetagEnabled === 'boolean' ? data.monetagEnabled : true,
       updatedAt: data.updatedAt ?? null,
     };
   } catch {
@@ -1100,6 +1103,8 @@ export async function saveWebsiteSettingsAdmin(settings: WebsiteSettings): Promi
     defaultLanguage: normalizeLanguageValue(settings.defaultLanguage),
     unlockPolicy:
       settings.unlockPolicy === 'session_only' ? 'session_only' : 'account_persistent',
+    monetagEnabled:
+      typeof settings.monetagEnabled === 'boolean' ? settings.monetagEnabled : true,
     updatedAt: serverTimestamp(),
   };
 
@@ -1115,6 +1120,50 @@ export async function saveWebsiteSettingsAdmin(settings: WebsiteSettings): Promi
     if (!verified.exists() || verified.data()?.siteName !== cleanSiteName) {
       throw new Error('Website settings verification failed in Firestore.');
     }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'websiteSettings/global');
+  }
+}
+
+export async function setMonetagEnabledAdmin(enabled: boolean): Promise<boolean> {
+  await requireAuthenticatedFirebaseAdmin();
+
+  const cleanEnabled = Boolean(enabled);
+  const settingsRef = doc(db, 'websiteSettings', 'global');
+
+  try {
+    const existingSnap = await withFirestoreRetry(() => getDoc(settingsRef));
+    if (existingSnap.exists()) {
+      await withFirestoreRetry(() =>
+        updateDoc(settingsRef, {
+          monetagEnabled: cleanEnabled,
+          updatedAt: serverTimestamp(),
+        }),
+      );
+    } else {
+      await withFirestoreRetry(() =>
+        setDoc(settingsRef, {
+          siteName: DEFAULT_WEBSITE_SETTINGS.siteName,
+          siteNameBn: DEFAULT_WEBSITE_SETTINGS.siteNameBn || '',
+          logoUrl: DEFAULT_WEBSITE_SETTINGS.logoUrl || '',
+          featuredDramaId: DEFAULT_WEBSITE_SETTINGS.featuredDramaId || '',
+          categories: DEFAULT_WEBSITE_SETTINGS.categories,
+          seoTitle: DEFAULT_WEBSITE_SETTINGS.seoTitle || '',
+          seoDescription: DEFAULT_WEBSITE_SETTINGS.seoDescription || '',
+          defaultLanguage: DEFAULT_WEBSITE_SETTINGS.defaultLanguage,
+          unlockPolicy: DEFAULT_WEBSITE_SETTINGS.unlockPolicy,
+          monetagEnabled: cleanEnabled,
+          updatedAt: serverTimestamp(),
+        }),
+      );
+    }
+
+    const verified = await withFirestoreRetry(() => getDocFromServer(settingsRef));
+    if (!verified.exists() || verified.data()?.monetagEnabled !== cleanEnabled) {
+      throw new Error('Monetag setting verification failed in Firestore.');
+    }
+
+    return cleanEnabled;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'websiteSettings/global');
   }

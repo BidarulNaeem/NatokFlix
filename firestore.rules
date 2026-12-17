@@ -190,7 +190,7 @@ service cloud.firestore {
       return data.keys().hasAll(['siteName', 'categories', 'defaultLanguage', 'unlockPolicy', 'updatedAt']) &&
         data.keys().hasOnly([
           'siteName', 'siteNameBn', 'logoUrl', 'featuredDramaId', 'categories',
-          'seoTitle', 'seoDescription', 'defaultLanguage', 'unlockPolicy', 'updatedAt'
+          'seoTitle', 'seoDescription', 'defaultLanguage', 'unlockPolicy', 'monetagEnabled', 'updatedAt'
         ]) &&
         data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 80 &&
         (!('siteNameBn' in data) || (data.siteNameBn is string && data.siteNameBn.size() <= 80)) &&
@@ -202,6 +202,7 @@ service cloud.firestore {
         (!('seoDescription' in data) || (data.seoDescription is string && data.seoDescription.size() <= 320)) &&
         data.defaultLanguage in ['en', 'bn', 'hi'] &&
         data.unlockPolicy in ['account_persistent', 'session_only'] &&
+        (!('monetagEnabled' in data) || data.monetagEnabled is bool) &&
         data.updatedAt is timestamp;
     }
 
@@ -327,7 +328,7 @@ service cloud.firestore {
         isValidTimestamp(incoming().updatedAt) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'siteName', 'siteNameBn', 'logoUrl', 'featuredDramaId', 'categories',
-          'seoTitle', 'seoDescription', 'defaultLanguage', 'unlockPolicy', 'updatedAt'
+          'seoTitle', 'seoDescription', 'defaultLanguage', 'unlockPolicy', 'monetagEnabled', 'updatedAt'
         ]);
       allow delete: if isValidId(settingId) && isAdmin();
     }

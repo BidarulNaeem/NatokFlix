@@ -194,6 +194,43 @@ export function AdminSettingsPanel({
             </select>
           </label>
         </div>
+
+        <div className="pt-3 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="text-sm font-medium text-white">Monetag Ads (Multitag Zone 324691)</p>
+            <p className="text-xs text-zinc-400">
+              Enable or disable all Monetag ads globally across the website.
+            </p>
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="text-xs font-mono-tabular text-zinc-300">
+              {form.monetagEnabled !== false ? 'ON' : 'OFF'}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={form.monetagEnabled !== false}
+              aria-label="Toggle Monetag Ads in Website Settings"
+              onClick={() =>
+                setForm((prev) => ({
+                  ...prev,
+                  monetagEnabled: prev.monetagEnabled === false,
+                }))
+              }
+              className={`relative inline-flex h-7 w-13 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500 ${
+                form.monetagEnabled !== false
+                  ? 'bg-emerald-600 border-emerald-500/40'
+                  : 'bg-zinc-800 border-white/10'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                  form.monetagEnabled !== false ? 'translate-x-7' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Categories */}

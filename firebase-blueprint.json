@@ -436,6 +436,10 @@
           "type": "string",
           "enum": ["account_persistent", "session_only"]
         },
+        "monetagEnabled": {
+          "type": "boolean",
+          "description": "Master switch to enable or disable Monetag Multitag ads globally across the site."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"

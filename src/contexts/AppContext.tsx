@@ -41,6 +41,7 @@ interface AppContextValue {
   connectFirebaseAdmin: () => Promise<boolean>;
   disconnectFirebaseAdmin: () => Promise<void>;
   settings: WebsiteSettings;
+  settingsLoaded: boolean;
   language: Language;
   setLanguage: (lang: Language) => void;
   toggleLanguage: () => void;
@@ -95,6 +96,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [firebaseAuthError, setFirebaseAuthError] = useState<string | null>(null);
 
   const [settings, setSettings] = useState<WebsiteSettings>(DEFAULT_WEBSITE_SETTINGS);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [language, setLanguageState] = useState<Language>(() => {
     const saved = localStorage.getItem('natokflix_lang');
     if (saved === 'bn' || saved === 'hi' || saved === 'en') {
@@ -119,6 +121,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     } catch {
       // Keep defaults on transient error
+    } finally {
+      setSettingsLoaded(true);
     }
   }, []);
 
@@ -373,6 +377,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         connectFirebaseAdmin,
         disconnectFirebaseAdmin,
         settings,
+        settingsLoaded,
         language,
         setLanguage,
         toggleLanguage,

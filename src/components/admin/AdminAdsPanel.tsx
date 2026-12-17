@@ -5,16 +5,19 @@ import {
   Edit2,
   PauseCircle,
   Plus,
+  Power,
   ShieldCheck,
   Trash2,
   X,
 } from 'lucide-react';
+import { useApp } from '../../contexts/AppContext';
 import { formatReadableFirestoreError } from '../../lib/firebase';
 import {
   deleteCampaignAdmin,
   generateStableDocId,
   saveCampaignAdmin,
   setCampaignActiveAdmin,
+  setMonetagEnabledAdmin,
 } from '../../lib/firestoreService';
 import { isSafeExternalHttpUrl, SCHEMA_LIMITS } from '../../lib/validation';
 import type { AdCampaign, AdIntegrationDiagnostics } from '../../types/drama';
@@ -37,6 +40,10 @@ export function AdminAdsPanel({
   campaigns: AdCampaign[];
   onReload: () => Promise<void>;
 }) {
+  const { settings, refreshSettings } = useApp();
+  const monetagEnabled = settings.monetagEnabled !== false;
+  const [togglingMonetag, setTogglingMonetag] = useState(false);
+
   const [editing, setEditing] = useState<CampaignFormState | null>(null);
   const [saving, setSaving] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -134,6 +141,29 @@ export function AdminAdsPanel({
     }
   };
 
+  const handleToggleMonetag = async () => {
+    if (togglingMonetag) return;
+    setTogglingMonetag(true);
+    setPanelErrorMsg(null);
+    setToastMsg(null);
+    const nextEnabled = !monetagEnabled;
+    try {
+      await setMonetagEnabledAdmin(nextEnabled);
+      await refreshSettings();
+      setToastMsg(
+        nextEnabled
+          ? 'Monetag ads turned ON globally across the site.'
+          : 'Monetag ads turned OFF globally across the site.',
+      );
+    } catch (err) {
+      setPanelErrorMsg(
+        formatReadableFirestoreError(err, 'Failed to update Monetag ads status.'),
+      );
+    } finally {
+      setTogglingMonetag(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {toastMsg && (
@@ -172,6 +202,58 @@ export function AdminAdsPanel({
           </button>
         </div>
       )}
+
+      {/* Monetag Ads Master On/Off Switch */}
+      <div className="rounded-2xl bg-[#141418] border border-white/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h3 className="text-base font-semibold text-white flex items-center gap-2">
+              <Power
+                className={`w-4 h-4 ${monetagEnabled ? 'text-emerald-400' : 'text-zinc-500'}`}
+              />
+              <span>Monetag Ads Master Switch</span>
+            </h3>
+            <span
+              className={`text-xs font-medium px-2.5 py-0.5 rounded-lg border ${
+                monetagEnabled
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                  : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+              }`}
+            >
+              {monetagEnabled ? 'ON — Ads Active' : 'OFF — Ads Disabled'}
+            </span>
+          </div>
+          <p className="text-xs text-zinc-400 leading-relaxed">
+            When ON, all Monetag Multitag ads (Zone 324691) run across the site. Turn OFF to keep
+            all Monetag ads disabled for every visitor.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3 shrink-0">
+          <span className="text-xs font-mono-tabular text-zinc-300">
+            {togglingMonetag ? 'Saving...' : monetagEnabled ? 'ON' : 'OFF'}
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={monetagEnabled}
+            aria-label="Toggle Monetag Ads"
+            disabled={togglingMonetag}
+            onClick={() => void handleToggleMonetag()}
+            className={`relative inline-flex h-7 w-13 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500 disabled:opacity-50 ${
+              monetagEnabled
+                ? 'bg-emerald-600 border-emerald-500/40'
+                : 'bg-zinc-800 border-white/10'
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                monetagEnabled ? 'translate-x-7' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+      </div>
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>

@@ -83,6 +83,7 @@ export interface WebsiteSettings {
   seoDescription?: string;
   defaultLanguage: Language;
   unlockPolicy: 'account_persistent' | 'session_only';
+  monetagEnabled?: boolean;
   updatedAt?: Timestamp | Date | null;
 }
 
