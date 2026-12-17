@@ -19,7 +19,8 @@ export function AdminSettingsPanel({
   dramas: Drama[];
   onSaved: () => Promise<void>;
 }) {
-  const { refreshSettings, firebaseAdminAuthorized } = useApp();
+  const { refreshSettings, firebaseAdminAuthorized, firebaseConnecting, connectFirebaseAdmin } =
+    useApp();
   const [form, setForm] = useState<WebsiteSettings>(initialSettings);
   const [newCategory, setNewCategory] = useState('');
   const [saving, setSaving] = useState(false);
@@ -68,6 +69,12 @@ export function AdminSettingsPanel({
     setErrorMsg(null);
     setSavedToast(false);
     try {
+      if (!firebaseAdminAuthorized) {
+        const connected = await connectFirebaseAdmin();
+        if (!connected) {
+          return;
+        }
+      }
       await setMonetagEnabledAdmin(nextEnabled);
       setForm((prev) => ({ ...prev, monetagEnabled: nextEnabled }));
       await refreshSettings();
@@ -235,9 +242,9 @@ export function AdminSettingsPanel({
               role="switch"
               aria-checked={form.monetagEnabled === true}
               aria-label="Toggle Monetag Ads in Website Settings"
-              disabled={togglingMonetag || !firebaseAdminAuthorized}
+              disabled={togglingMonetag || firebaseConnecting}
               onClick={() => void handleToggleMonetagImmediate()}
-              className={`relative inline-flex h-7 w-13 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500 disabled:opacity-50 disabled:cursor-not-allowed ${
+              className={`relative inline-flex h-7 w-13 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500 disabled:opacity-50 ${
                 form.monetagEnabled === true
                   ? 'bg-emerald-600 border-emerald-500/40'
                   : 'bg-zinc-800 border-white/10'

@@ -74,7 +74,9 @@ function MonetagScriptController({ isAdminRoute }: { isAdminRoute: boolean }) {
       return;
     }
 
-    const existing = document.querySelector('script[data-natokflix-monetag="true"]');
+    const existing =
+      document.querySelector('script[data-natokflix-monetag="true"]') ||
+      document.querySelector(`script[src="${MONETAG_SCRIPT_SRC}"]`);
     if (!existing) {
       const script = document.createElement('script');
       script.src = MONETAG_SCRIPT_SRC;
@@ -83,7 +85,7 @@ function MonetagScriptController({ isAdminRoute }: { isAdminRoute: boolean }) {
       script.setAttribute('data-cfasync', 'false');
       script.setAttribute('data-natokflix-monetag', 'true');
       win.__natokflixMonetagInjected = true;
-      document.head.appendChild(script);
+      document.head.prepend(script);
     }
   }, [settingsLoaded, monetagEnabled, isAdminRoute]);
 
