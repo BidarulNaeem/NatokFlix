@@ -327,6 +327,10 @@ export function AdminDashboardPage() {
                   settings={settings}
                   firebaseAdminAuthorized={firebaseAdminAuthorized}
                   onNavigateTab={(tab) => handleSelectTab(tab)}
+                  onReload={async () => {
+                    await refreshSettings();
+                    await loadAll();
+                  }}
                 />
               )}
               {activeTab === 'dramas' && (

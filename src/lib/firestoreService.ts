@@ -1274,3 +1274,360 @@ export function buildCatalogBackupPayload(
     settings,
   };
 }
+
+// --- Non-Destructive Backup Import & Previous-Database Migration ---
+
+const LEGACY_FIRESTORE_REST_BASE =
+  'https://firestore.googleapis.com/v1/projects/gen-lang-client-0305117909/databases/ai-studio-404d495d-1c24-41ed-9bbd-272a5cae9c15/documents';
+
+export interface CatalogBackupPayload {
+  exportedAt?: string;
+  source?: string;
+  dramas?: Partial<Drama>[];
+  episodes?: Partial<Episode>[];
+  campaigns?: Partial<AdCampaign>[];
+  settings?: Partial<WebsiteSettings> | null;
+}
+
+export interface CatalogImportSummary {
+  dramasImported: number;
+  episodesImported: number;
+  campaignsImported: number;
+  settingsImported: boolean;
+}
+
+interface FirestoreRestValue {
+  stringValue?: string;
+  booleanValue?: boolean;
+  integerValue?: string;
+  doubleValue?: number;
+  timestampValue?: string;
+  nullValue?: null;
+  arrayValue?: { values?: FirestoreRestValue[] };
+  mapValue?: { fields?: Record<string, FirestoreRestValue> };
+}
+
+function decodeRestValue(val: FirestoreRestValue | undefined): unknown {
+  if (!val) return undefined;
+  if ('stringValue' in val) return val.stringValue;
+  if ('booleanValue' in val) return val.booleanValue;
+  if ('integerValue' in val) return Number(val.integerValue);
+  if ('doubleValue' in val) return val.doubleValue;
+  if ('nullValue' in val) return null;
+  if ('timestampValue' in val) return val.timestampValue;
+  if ('arrayValue' in val) {
+    return (val.arrayValue?.values || []).map((item) => decodeRestValue(item));
+  }
+  if ('mapValue' in val) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val.mapValue?.fields || {})) {
+      out[k] = decodeRestValue(v);
+    }
+    return out;
+  }
+  return undefined;
+}
+
+function decodeRestDocument(docObj: {
+  name: string;
+  fields?: Record<string, FirestoreRestValue>;
+}): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    id: docObj.name.split('/').pop() || '',
+  };
+  for (const [k, v] of Object.entries(docObj.fields || {})) {
+    out[k] = decodeRestValue(v);
+  }
+  return out;
+}
+
+async function runLegacyPublicQuery(
+  collectionId: string,
+  booleanFilterField: string,
+): Promise<Record<string, unknown>[]> {
+  const res = await fetch(`${LEGACY_FIRESTORE_REST_BASE}:runQuery`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: booleanFilterField },
+            op: 'EQUAL',
+            value: { booleanValue: true },
+          },
+        },
+        limit: 500,
+      },
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Could not read ${collectionId} from previous database (HTTP ${res.status}).`);
+  }
+  const rows = (await res.json()) as {
+    document?: { name: string; fields?: Record<string, FirestoreRestValue> };
+  }[];
+  if (!Array.isArray(rows)) return [];
+  return rows.filter((r) => Boolean(r.document)).map((r) => decodeRestDocument(r.document!));
+}
+
+export async function fetchLegacyPublishedCatalogSnapshot(): Promise<CatalogBackupPayload> {
+  const [dramas, episodes, campaigns, settingsRes] = await Promise.all([
+    runLegacyPublicQuery('dramas', 'isPublished'),
+    runLegacyPublicQuery('episodes', 'isPublished'),
+    runLegacyPublicQuery('adCampaigns', 'isActive'),
+    fetch(`${LEGACY_FIRESTORE_REST_BASE}/websiteSettings/global`),
+  ]);
+
+  let settings: Partial<WebsiteSettings> | null = null;
+  if (settingsRes.ok) {
+    const rawSettings = (await settingsRes.json()) as {
+      name: string;
+      fields?: Record<string, FirestoreRestValue>;
+    };
+    if (rawSettings?.fields) {
+      settings = decodeRestDocument(rawSettings) as Partial<WebsiteSettings>;
+    }
+  }
+
+  return {
+    exportedAt: new Date().toISOString(),
+    source: 'legacy-firestore-gen-lang-client-0305117909',
+    dramas: dramas as Partial<Drama>[],
+    episodes: episodes as Partial<Episode>[],
+    campaigns: campaigns as Partial<AdCampaign>[],
+    settings,
+  };
+}
+
+function buildDramaPayloadForImport(
+  raw: Partial<Drama>,
+  adminUid: string,
+  includeImmutable: boolean,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    title: String(raw.title || '').trim().slice(0, SCHEMA_LIMITS.TITLE_MAX),
+    slug: String(raw.slug || slugify(String(raw.title || 'drama')))
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, SCHEMA_LIMITS.SLUG_MAX) || 'drama',
+    description:
+      String(raw.description || '').trim().slice(0, SCHEMA_LIMITS.DESCRIPTION_MAX) || 'No description',
+    category: String(raw.category || 'Romance').trim().slice(0, SCHEMA_LIMITS.CATEGORY_MAX) || 'Romance',
+    posterUrl: String(raw.posterUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX),
+    coverUrl: String(raw.coverUrl || raw.posterUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX),
+    releaseYear:
+      typeof raw.releaseYear === 'number' && Number.isFinite(raw.releaseYear)
+        ? Math.min(2100, Math.max(1980, Math.round(raw.releaseYear)))
+        : new Date().getFullYear(),
+    totalEpisodes:
+      typeof raw.totalEpisodes === 'number' && Number.isFinite(raw.totalEpisodes)
+        ? Math.min(1000, Math.max(0, Math.round(raw.totalEpisodes)))
+        : 0,
+    isTrending: Boolean(raw.isTrending),
+    isFeatured: Boolean(raw.isFeatured),
+    isPublished: raw.isPublished !== false,
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof raw.titleBn === 'string') out.titleBn = raw.titleBn.slice(0, SCHEMA_LIMITS.TITLE_MAX);
+  if (typeof raw.descriptionBn === 'string') {
+    out.descriptionBn = raw.descriptionBn.slice(0, SCHEMA_LIMITS.DESCRIPTION_MAX);
+  }
+  if (typeof raw.releaseInfo === 'string') out.releaseInfo = raw.releaseInfo.slice(0, 120);
+  if (raw.status === 'Ongoing' || raw.status === 'Completed') out.status = raw.status;
+  if (typeof raw.viewCount === 'number' && Number.isFinite(raw.viewCount)) {
+    out.viewCount = normalizeViewCount(raw.viewCount);
+  }
+  if (includeImmutable) {
+    out.createdBy = adminUid;
+    out.createdAt = serverTimestamp();
+  }
+  return out;
+}
+
+function buildEpisodePayloadForImport(
+  raw: Partial<Episode>,
+  includeImmutable: boolean,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    dramaId: String(raw.dramaId || '').trim(),
+    dramaTitle: String(raw.dramaTitle || '').trim().slice(0, SCHEMA_LIMITS.TITLE_MAX) || 'Untitled Drama',
+    episodeNumber:
+      typeof raw.episodeNumber === 'number' && Number.isFinite(raw.episodeNumber)
+        ? Math.min(1000, Math.max(1, Math.round(raw.episodeNumber)))
+        : 1,
+    title: String(raw.title || '').trim().slice(0, SCHEMA_LIMITS.EPISODE_TITLE_MAX) || 'Episode',
+    durationSeconds:
+      typeof raw.durationSeconds === 'number' && Number.isFinite(raw.durationSeconds)
+        ? Math.min(86400, Math.max(0, Math.round(raw.durationSeconds)))
+        : 0,
+    isFree: Boolean(raw.isFree),
+    isPublished: raw.isPublished !== false,
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof raw.dramaPosterUrl === 'string') {
+    out.dramaPosterUrl = raw.dramaPosterUrl.slice(0, SCHEMA_LIMITS.URL_MAX);
+  }
+  if (typeof raw.thumbnailUrl === 'string') {
+    out.thumbnailUrl = raw.thumbnailUrl.slice(0, SCHEMA_LIMITS.URL_MAX);
+  }
+  if (typeof raw.titleBn === 'string') out.titleBn = raw.titleBn.slice(0, SCHEMA_LIMITS.EPISODE_TITLE_MAX);
+  if (typeof raw.description === 'string') out.description = raw.description.slice(0, SCHEMA_LIMITS.EPISODE_DESC_MAX);
+  if (typeof raw.bloggerPostUrl === 'string' && raw.bloggerPostUrl.trim()) {
+    out.bloggerPostUrl = raw.bloggerPostUrl.trim().slice(0, SCHEMA_LIMITS.URL_MAX);
+  }
+  if (typeof raw.embedUrl === 'string' && raw.embedUrl.trim()) {
+    out.embedUrl = raw.embedUrl.trim().slice(0, SCHEMA_LIMITS.URL_MAX);
+  }
+  if (typeof raw.embedProvider === 'string' && raw.embedProvider.trim()) {
+    out.embedProvider = raw.embedProvider.trim().slice(0, 120);
+  }
+  if (typeof raw.youtubeUrl === 'string' && raw.youtubeUrl.trim()) {
+    out.youtubeUrl = raw.youtubeUrl.trim().slice(0, SCHEMA_LIMITS.YOUTUBE_URL_MAX);
+  }
+  if (typeof raw.adDirectLink === 'string') {
+    out.adDirectLink = raw.adDirectLink.trim().slice(0, SCHEMA_LIMITS.URL_MAX);
+  }
+  if (typeof raw.adCampaignId === 'string') {
+    out.adCampaignId = raw.adCampaignId.trim().slice(0, SCHEMA_LIMITS.ID_MAX);
+  }
+  if (includeImmutable) {
+    out.createdAt = serverTimestamp();
+  }
+  return out;
+}
+
+function buildCampaignPayloadForImport(
+  raw: Partial<AdCampaign>,
+  includeImmutable: boolean,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    name: String(raw.name || 'Ad Campaign').trim().slice(0, SCHEMA_LIMITS.CAMPAIGN_NAME_MAX) || 'Ad Campaign',
+    provider: String(raw.provider || 'Direct').trim().slice(0, SCHEMA_LIMITS.PROVIDER_MAX) || 'Direct',
+    campaignIdentifier:
+      String(raw.campaignIdentifier || 'default').trim().slice(0, SCHEMA_LIMITS.CAMPAIGN_ID_MAX) || 'default',
+    destinationUrl: String(raw.destinationUrl || '').trim().slice(0, SCHEMA_LIMITS.URL_MAX),
+    rewardDurationSeconds:
+      typeof raw.rewardDurationSeconds === 'number' && Number.isFinite(raw.rewardDurationSeconds)
+        ? Math.min(600, Math.max(5, Math.round(raw.rewardDurationSeconds)))
+        : 25,
+    isActive: Boolean(raw.isActive),
+    updatedAt: serverTimestamp(),
+  };
+  if (includeImmutable) {
+    out.createdAt = serverTimestamp();
+  }
+  return out;
+}
+
+export async function importCatalogPayloadAdmin(
+  payload: CatalogBackupPayload,
+): Promise<CatalogImportSummary> {
+  const adminUser = await requireAuthenticatedFirebaseAdmin();
+  const summary: CatalogImportSummary = {
+    dramasImported: 0,
+    episodesImported: 0,
+    campaignsImported: 0,
+    settingsImported: false,
+  };
+
+  // 1. Import parent dramas first so episode rules' exists() check succeeds.
+  const dramas = Array.isArray(payload.dramas) ? payload.dramas : [];
+  for (const raw of dramas) {
+    const id = typeof raw.id === 'string' && isValidId(raw.id) ? raw.id : '';
+    if (!id || !raw.title || !raw.posterUrl) continue;
+    const ref = doc(db, 'dramas', id);
+    try {
+      const existing = await getDoc(ref);
+      const data = buildDramaPayloadForImport(raw, adminUser.uid, !existing.exists());
+      if (existing.exists()) {
+        await updateDoc(ref, data);
+      } else {
+        await setDoc(ref, data);
+      }
+      summary.dramasImported += 1;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `dramas/${id}`);
+    }
+  }
+
+  // 2. Import episodes referencing those dramas.
+  const episodes = Array.isArray(payload.episodes) ? payload.episodes : [];
+  for (const raw of episodes) {
+    const id = typeof raw.id === 'string' && isValidId(raw.id) ? raw.id : '';
+    if (!id || !raw.dramaId || !isValidId(raw.dramaId)) continue;
+    if (!raw.bloggerPostUrl && !raw.embedUrl && !raw.youtubeUrl) continue;
+    const ref = doc(db, 'episodes', id);
+    try {
+      const existing = await getDoc(ref);
+      const data = buildEpisodePayloadForImport(raw, !existing.exists());
+      if (existing.exists()) {
+        await updateDoc(ref, data);
+      } else {
+        await setDoc(ref, data);
+      }
+      summary.episodesImported += 1;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `episodes/${id}`);
+    }
+  }
+
+  // 3. Import ad campaigns.
+  const campaigns = Array.isArray(payload.campaigns) ? payload.campaigns : [];
+  for (const raw of campaigns) {
+    const id = typeof raw.id === 'string' && isValidId(raw.id) ? raw.id : '';
+    if (!id || !raw.destinationUrl) continue;
+    const ref = doc(db, 'adCampaigns', id);
+    try {
+      const existing = await getDoc(ref);
+      const data = buildCampaignPayloadForImport(raw, !existing.exists());
+      if (existing.exists()) {
+        await updateDoc(ref, data);
+      } else {
+        await setDoc(ref, data);
+      }
+      summary.campaignsImported += 1;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `adCampaigns/${id}`);
+    }
+  }
+
+  // 4. Import global website settings.
+  if (payload.settings && typeof payload.settings === 'object') {
+    const parsed = parseWebsiteSettingsData(payload.settings);
+    const categories = parsed.categories
+      .map((c) => String(c || '').trim().slice(0, SCHEMA_LIMITS.CATEGORY_MAX))
+      .filter(Boolean)
+      .slice(0, SCHEMA_LIMITS.CATEGORIES_MAX_COUNT);
+    const settingsData: Record<string, unknown> = {
+      siteName: parsed.siteName.slice(0, SCHEMA_LIMITS.SITE_NAME_MAX) || 'NatokFlix',
+      siteNameBn: (parsed.siteNameBn || '').slice(0, SCHEMA_LIMITS.SITE_NAME_MAX),
+      logoUrl: (parsed.logoUrl || '').slice(0, SCHEMA_LIMITS.URL_MAX),
+      featuredDramaId: (parsed.featuredDramaId || '').slice(0, SCHEMA_LIMITS.ID_MAX),
+      categories: categories.length > 0 ? categories : DEFAULT_WEBSITE_SETTINGS.categories,
+      seoTitle: (parsed.seoTitle || '').slice(0, SCHEMA_LIMITS.SEO_TITLE_MAX),
+      seoDescription: (parsed.seoDescription || '').slice(0, SCHEMA_LIMITS.SEO_DESC_MAX),
+      defaultLanguage: normalizeLanguageValue(parsed.defaultLanguage),
+      unlockPolicy: parsed.unlockPolicy === 'session_only' ? 'session_only' : 'account_persistent',
+      monetagEnabled: typeof parsed.monetagEnabled === 'boolean' ? parsed.monetagEnabled : false,
+      updatedAt: serverTimestamp(),
+    };
+    const settingsRef = doc(db, 'websiteSettings', 'global');
+    try {
+      const existing = await getDoc(settingsRef);
+      if (existing.exists()) {
+        await updateDoc(settingsRef, settingsData);
+      } else {
+        await setDoc(settingsRef, settingsData);
+      }
+      summary.settingsImported = true;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'websiteSettings/global');
+    }
+  }
+
+  return summary;
+}
+
