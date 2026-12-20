@@ -29,6 +29,10 @@ function purgeMonetagArtifacts() {
   const selectors = [
     'script[data-natokflix-monetag="true"]',
     'script[src*="quge5.com"]',
+    'script[src*="6opo.com"]',
+    'script[src*="auqot.com"]',
+    'script[src*="ekhay.com"]',
+    'script[src*="b3mny.com"]',
     `script[data-zone="${MONETAG_ZONE_ID}"]`,
   ];
   document.querySelectorAll(selectors.join(', ')).forEach((node) => {
@@ -80,12 +84,12 @@ function MonetagScriptController({ isAdminRoute }: { isAdminRoute: boolean }) {
     if (!existing) {
       const script = document.createElement('script');
       script.src = MONETAG_SCRIPT_SRC;
-      script.setAttribute('data-zone', MONETAG_ZONE_ID);
+      script.dataset.zone = MONETAG_ZONE_ID;
       script.async = true;
       script.setAttribute('data-cfasync', 'false');
       script.setAttribute('data-natokflix-monetag', 'true');
       win.__natokflixMonetagInjected = true;
-      document.head.prepend(script);
+      document.head.appendChild(script);
     }
   }, [settingsLoaded, monetagEnabled, isAdminRoute]);
 

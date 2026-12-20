@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import {
@@ -101,6 +101,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [settings, setSettings] = useState<WebsiteSettings>(DEFAULT_WEBSITE_SETTINGS);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const snapshotReceivedRef = useRef(false);
   const [language, setLanguageState] = useState<Language>(() => {
     const saved = localStorage.getItem('natokflix_lang');
     if (saved === 'bn' || saved === 'hi' || saved === 'en') {
@@ -113,9 +114,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     loadSessionUnlocks(),
   );
 
-  const refreshSettings = useCallback(async () => {
+  const refreshSettings = useCallback(async (force = false) => {
     try {
       const loaded = await fetchWebsiteSettings();
+      if (!force && snapshotReceivedRef.current) {
+        return;
+      }
       setSettings(loaded);
       if (loaded.seoTitle) {
         document.title = loaded.seoTitle;
@@ -176,6 +180,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const unsubscribe = onSnapshot(
       settingsRef,
       (snap) => {
+        snapshotReceivedRef.current = true;
         if (!snap.exists()) {
           setSettings(DEFAULT_WEBSITE_SETTINGS);
           setSettingsLoaded(true);
