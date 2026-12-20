@@ -12,6 +12,7 @@ import { AppProvider, useApp } from './contexts/AppContext';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AllDramasPage } from './pages/AllDramasPage';
+import { BloggerExportPage } from './pages/BloggerExportPage';
 import { CategoriesPage } from './pages/CategoriesPage';
 import { DramaDetailsPage } from './pages/DramaDetailsPage';
 import { HomePage } from './pages/HomePage';
@@ -110,10 +111,11 @@ function MonetagScriptController({ isAdminRoute }: { isAdminRoute: boolean }) {
 function AppLayout() {
   const location = useLocation();
   const isAdminRoute = location.pathname.startsWith('/admin');
+  const isUtilityRoute = location.pathname.startsWith('/blogger-export');
 
   return (
     <div className="min-h-screen flex flex-col bg-[#09090B] text-zinc-100">
-      <MonetagScriptController isAdminRoute={isAdminRoute} />
+      <MonetagScriptController isAdminRoute={isAdminRoute || isUtilityRoute} />
       <Navbar />
       <div className="flex-1">
         <Routes>
@@ -123,6 +125,7 @@ function AppLayout() {
           <Route path="/latest" element={<LatestEpisodesPage />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/drama/:dramaId" element={<DramaDetailsPage />} />
+          <Route path="/blogger-export" element={<BloggerExportPage />} />
           <Route path="/admin" element={<AdminLoginPage />} />
           <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
           <Route path="/admin/login" element={<Navigate to="/admin" replace />} />

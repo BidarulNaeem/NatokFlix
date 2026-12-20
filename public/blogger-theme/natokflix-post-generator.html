@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NatokFlix — Blogger Post Generator</title>
+  <style>
+    :root {
+      --bg: #09090b;
+      --surface: #141418;
+      --surface-2: #1c1c22;
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
+      --accent: #e11d48;
+      --green: #10b981;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 60px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 900px; margin: 0 auto; }
+    h1 { font-size: 24px; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 22px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+    @media (min-width: 640px) {
+      .grid-2 { grid-template-columns: 1fr 1fr; }
+      .grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #09090b;
+      border: 1px solid var(--border);
+      color: #fff;
+      font-size: 13.5px;
+      font-family: inherit;
+    }
+    textarea { min-height: 76px; resize: vertical; }
+    .checks { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 8px; }
+    .checks label { display: inline-flex; align-items: center; gap: 7px; color: #fff; cursor: pointer; margin: 0; }
+    .checks input { width: auto; }
+    .ep-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 12px;
+    }
+    .ep-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-weight: 700;
+      font-size: 13.5px;
+    }
+    button {
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: #fff;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); border-color: var(--accent); }
+    .btn-green { background: var(--green); border-color: var(--green); color: #052e16; }
+    .btn-danger { color: #fda4af; border-color: rgba(225, 29, 72, 0.4); padding: 6px 10px; font-size: 12px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    #output {
+      min-height: 180px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .toast {
+      margin-top: 10px;
+      font-size: 13px;
+      color: #6ee7b7;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>NatokFlix — Blogger Post Generator</h1>
+    <p class="sub">ড্রামা ও এপিসোডের তথ্য দিয়ে <strong>Generate &amp; Copy Code</strong> বাটনে ক্লিক করুন, তারপর Blogger → New Post → <strong>HTML View</strong> এ পেস্ট করে Publish করুন।</p>
+
+    <div class="card">
+      <div class="grid grid-2">
+        <div>
+          <label>Drama Title (English) *</label>
+          <input id="title" placeholder="e.g. Supreme Master" />
+        </div>
+        <div>
+          <label>Drama Title (Bangla - Optional)</label>
+          <input id="titleBn" placeholder="যেমন: সুপ্রিম মাস্টার" />
+        </div>
+        <div>
+          <label>Category</label>
+          <select id="category">
+            <option value="Romance">Romance</option>
+            <option value="Thriller">Thriller</option>
+            <option value="Family Drama">Family Drama</option>
+            <option value="Comedy">Comedy</option>
+            <option value="Mystery">Mystery</option>
+          </select>
+        </div>
+        <div>
+          <label>Status</label>
+          <select id="status">
+            <option value="Ongoing">Ongoing</option>
+            <option value="Completed">Completed</option>
+          </select>
+        </div>
+        <div>
+          <label>Poster URL (2:3 Vertical) *</label>
+          <input id="posterUrl" placeholder="https://..." />
+        </div>
+        <div>
+          <label>Cover URL (16:9 Banner - Optional)</label>
+          <input id="coverUrl" placeholder="https://..." />
+        </div>
+      </div>
+
+      <div class="grid grid-3" style="margin-top:12px;">
+        <div>
+          <label>Release Year</label>
+          <input id="releaseYear" type="number" value="2026" />
+        </div>
+        <div>
+          <label>View Count</label>
+          <input id="viewCount" type="number" value="0" />
+        </div>
+        <div>
+          <label>Custom Slug (Optional)</label>
+          <input id="slug" placeholder="auto-from-title" />
+        </div>
+      </div>
+
+      <div style="margin-top:12px;">
+        <label>Description (English)</label>
+        <textarea id="description" placeholder="Short drama summary..."></textarea>
+      </div>
+      <div style="margin-top:12px;">
+        <label>Description (Bangla - Optional)</label>
+        <textarea id="descriptionBn" placeholder="বাংলা বিবরণ..."></textarea>
+      </div>
+
+      <div class="checks">
+        <label><input id="isFeatured" type="checkbox" /> Featured on Hero Banner</label>
+        <label><input id="isTrending" type="checkbox" /> Trending</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <strong>Episodes (এপিসোড লিস্ট)</strong>
+        <button type="button" class="btn-primary" id="add-ep">+ Add Episode</button>
+      </div>
+      <div id="episodes-container"></div>
+    </div>
+
+    <div class="card">
+      <div class="actions">
+        <button type="button" class="btn-green" id="generate-btn">Generate &amp; Copy Blogger HTML Code</button>
+      </div>
+      <p class="toast" id="toast">কোড কপি হয়ে গেছে! এখন Blogger → New Post → HTML View এ পেস্ট করুন।</p>
+      <label style="margin-top:14px;">Generated Blogger HTML Post Code:</label>
+      <textarea id="output" readonly placeholder="এখানে রেডি HTML কোড দেখাবে..."></textarea>
+    </div>
+  </div>
+
+  <script>
+    const episodes = [
+      { episodeNumber: 1, title: '', titleBn: '', durationSeconds: 0, isFree: true, embedUrl: '', youtubeUrl: '', adDirectLink: '' }
+    ];
+
+    function slugify(str) {
+      return String(str || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || ('drama-' + Date.now());
+    }
+
+    function escAttr(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function renderEpisodes() {
+      const box = document.getElementById('episodes-container');
+      box.innerHTML = episodes.map((ep, i) => `
+        <div class="ep-box">
+          <div class="ep-head">
+            <span>Episode #${ep.episodeNumber}</span>
+            ${episodes.length > 1 ? `<button type="button" class="btn-danger" data-del="${i}">Remove</button>` : ''}
+          </div>
+          <div class="grid grid-3">
+            <div>
+              <label>Ep Number</label>
+              <input type="number" data-i="${i}" data-k="episodeNumber" value="${ep.episodeNumber}" />
+            </div>
+            <div>
+              <label>Title (EN)</label>
+              <input data-i="${i}" data-k="title" value="${escAttr(ep.title)}" placeholder="Episode 0${ep.episodeNumber}" />
+            </div>
+            <div>
+              <label>Duration (Seconds)</label>
+              <input type="number" data-i="${i}" data-k="durationSeconds" value="${ep.durationSeconds}" />
+            </div>
+          </div>
+          <div class="grid grid-2" style="margin-top:10px;">
+            <div>
+              <label>Odysee / Embed URL (iframe src)</label>
+              <input data-i="${i}" data-k="embedUrl" value="${escAttr(ep.embedUrl)}" placeholder="https://odysee.com/$/embed/..." />
+            </div>
+            <div>
+              <label>YouTube URL (Optional)</label>
+              <input data-i="${i}" data-k="youtubeUrl" value="${escAttr(ep.youtubeUrl)}" placeholder="https://youtu.be/..." />
+            </div>
+          </div>
+          <div class="grid grid-2" style="margin-top:10px;align-items:end;">
+            <div>
+              <label>Direct Ad Link (For Locked Episodes)</label>
+              <input data-i="${i}" data-k="adDirectLink" value="${escAttr(ep.adDirectLink)}" placeholder="https://..." />
+            </div>
+            <div style="padding-bottom:8px;">
+              <label style="display:inline-flex;align-items:center;gap:8px;color:#fff;cursor:pointer;margin:0;">
+                <input type="checkbox" style="width:auto;" data-i="${i}" data-k="isFree" ${ep.isFree ? 'checked' : ''} />
+                <span>Free Episode (আনচেক করলে 25s লক থাকবে)</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      `).join('');
+
+      box.querySelectorAll('[data-k]').forEach((el) => {
+        el.addEventListener('input', () => {
+          const idx = Number(el.getAttribute('data-i'));
+          const key = el.getAttribute('data-k');
+          if (key === 'isFree') episodes[idx][key] = el.checked;
+          else if (key === 'episodeNumber' || key === 'durationSeconds') episodes[idx][key] = Number(el.value) || 0;
+          else episodes[idx][key] = el.value;
+        });
+      });
+
+      box.querySelectorAll('[data-del]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          episodes.splice(Number(btn.getAttribute('data-del')), 1);
+          renderEpisodes();
+        });
+      });
+    }
+
+    document.getElementById('add-ep').addEventListener('click', () => {
+      const nextNum = episodes.length > 0 ? (Math.max(...episodes.map((e) => e.episodeNumber || 0)) + 1) : 1;
+      episodes.push({ episodeNumber: nextNum, title: '', titleBn: '', durationSeconds: 0, isFree: false, embedUrl: '', youtubeUrl: '', adDirectLink: '' });
+      renderEpisodes();
+    });
+
+    document.getElementById('generate-btn').addEventListener('click', () => {
+      const title = document.getElementById('title').value.trim();
+      const posterUrl = document.getElementById('posterUrl').value.trim();
+      if (!title || !posterUrl) {
+        alert('Drama Title এবং Poster URL অবশ্যই দিন।');
+        return;
+      }
+      const slug = document.getElementById('slug').value.trim() || slugify(title);
+      const data = {
+        id: 'drama_' + Date.now(),
+        slug,
+        title,
+        titleBn: document.getElementById('titleBn').value.trim(),
+        description: document.getElementById('description').value.trim(),
+        descriptionBn: document.getElementById('descriptionBn').value.trim(),
+        category: document.getElementById('category').value,
+        posterUrl,
+        coverUrl: document.getElementById('coverUrl').value.trim() || posterUrl,
+        releaseYear: Number(document.getElementById('releaseYear').value) || 2026,
+        status: document.getElementById('status').value,
+        viewCount: Number(document.getElementById('viewCount').value) || 0,
+        isFeatured: document.getElementById('isFeatured').checked,
+        isTrending: document.getElementById('isTrending').checked,
+        episodes: episodes.map((e) => ({
+          episodeNumber: Number(e.episodeNumber) || 1,
+          title: (e.title || (title + ' Episode ' + String(e.episodeNumber).padStart(2, '0'))).trim(),
+          titleBn: (e.titleBn || '').trim(),
+          durationSeconds: Number(e.durationSeconds) || 0,
+          isFree: Boolean(e.isFree),
+          embedUrl: (e.embedUrl || '').trim(),
+          youtubeUrl: (e.youtubeUrl || '').trim(),
+          adDirectLink: (e.adDirectLink || '').trim()
+        }))
+      };
+
+      const safeJson = JSON.stringify(data).replace(/<\//g, '<\\/');
+      const html =
+        `<img src="${escAttr(data.posterUrl)}" alt="${escAttr(data.title)}" />\n` +
+        `<p>${escAttr(data.description)}</p>\n` +
+        `<script type="application/json" class="nf-drama-data">${safeJson}<\/script>`;
+
+      const out = document.getElementById('output');
+      out.value = html;
+      out.select();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(html).catch(() => {});
+      }
+      const toast = document.getElementById('toast');
+      toast.style.display = 'block';
+    });
+
+    renderEpisodes();
+  </script>
+</body>
+</html>

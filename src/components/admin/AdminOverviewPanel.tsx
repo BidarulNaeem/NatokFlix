@@ -6,12 +6,14 @@ import {
   Database,
   Download,
   Eye,
+  FileCode2,
   FileText,
   Film,
   History,
   Plus,
   Upload,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { formatReadableFirestoreError } from '../../lib/firebase';
 import {
   analyzeCatalogIntegrity,
@@ -324,6 +326,13 @@ export function AdminOverviewPanel({
           >
             Website Settings
           </button>
+          <Link
+            to="/blogger-export"
+            className="min-h-[48px] px-4 py-3 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 border border-rose-500/30 text-left text-sm font-medium text-rose-200 inline-flex items-center gap-2 transition-colors sm:col-span-2 lg:col-span-4"
+          >
+            <FileCode2 className="w-4 h-4 text-rose-400" />
+            <span>Download Blogger Theme Kit (XML Theme + Posts + Generator)</span>
+          </Link>
         </div>
       </div>
     </div>

@@ -1,0 +1,1671 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE html>
+<html b:css='false' b:defaultwidgetversion='2' b:layoutsVersion='3' b:responsive='true' expr:dir='data:blog.languageDirection' lang='en' xmlns='http://www.w3.org/1999/xhtml' xmlns:b='http://www.google.com/2005/gml/b' xmlns:data='http://www.google.com/2005/gml/data' xmlns:expr='http://www.google.com/2005/gml/expr'>
+<head>
+  <meta charset='UTF-8'/>
+  <meta content='width=device-width, initial-scale=1.0' name='viewport'/>
+  <meta content='3c6d65aa3f1c9a582f60c4e7893d68dc' name='monetag'/>
+  <meta content='#09090B' name='theme-color'/>
+  <link href='https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEge0RxXkXIOPA36aC8_3XzzR71VVapAFo9lNGaKPN_o-U6zI-Xn-_4odEnw0DNMXc06OeO-TFp0yPz6PiITrEGmfPgh-QvHXZyaGgfHSRMtKEVwDeA4ZzKMmOQPyKJ0t9KmN2lm9I94ZeURIa5SBj7foXbVF4ZfC-_06ECCHNDxF-91HuPmkbrLQcr3CVsM/s1600/favicon.ico' rel='icon'/>
+  <link href='https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEge0RxXkXIOPA36aC8_3XzzR71VVapAFo9lNGaKPN_o-U6zI-Xn-_4odEnw0DNMXc06OeO-TFp0yPz6PiITrEGmfPgh-QvHXZyaGgfHSRMtKEVwDeA4ZzKMmOQPyKJ0t9KmN2lm9I94ZeURIa5SBj7foXbVF4ZfC-_06ECCHNDxF-91HuPmkbrLQcr3CVsM/s1600/favicon.ico' rel='shortcut icon'/>
+  <link href='https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEge0RxXkXIOPA36aC8_3XzzR71VVapAFo9lNGaKPN_o-U6zI-Xn-_4odEnw0DNMXc06OeO-TFp0yPz6PiITrEGmfPgh-QvHXZyaGgfHSRMtKEVwDeA4ZzKMmOQPyKJ0t9KmN2lm9I94ZeURIa5SBj7foXbVF4ZfC-_06ECCHNDxF-91HuPmkbrLQcr3CVsM/s1600/favicon.ico' rel='apple-touch-icon'/>
+
+  <b:if cond='data:view.isHomepage'>
+    <title><data:blog.title/> — Short Drama Streaming</title>
+  <b:else/>
+    <title><data:view.title.escaped/> | <data:blog.title/></title>
+  </b:if>
+
+  <b:include data='blog' name='all-head-content'/>
+
+  <link href='https://fonts.googleapis.com' rel='preconnect'/>
+  <link crossorigin='crossorigin' href='https://fonts.gstatic.com' rel='preconnect'/>
+  <link href='https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Outfit:wght@500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap' rel='stylesheet'/>
+
+  <b:skin><![CDATA[
+    :root {
+      --nf-bg: #09090b;
+      --nf-surface: #141418;
+      --nf-surface-2: #1c1c22;
+      --nf-border: rgba(255, 255, 255, 0.09);
+      --nf-border-strong: rgba(255, 255, 255, 0.16);
+      --nf-text: #f4f4f5;
+      --nf-muted: #a1a1aa;
+      --nf-dim: #71717a;
+      --nf-accent: #e11d48;
+      --nf-accent-hover: #f43f5e;
+      --nf-green: #10b981;
+      --nf-amber: #f59e0b;
+      --nf-radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      background: var(--nf-bg);
+      color: var(--nf-text);
+      font-family: 'Plus Jakarta Sans', 'Hind Siliguri', system-ui, -apple-system, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    button, input { font-family: inherit; }
+    img { display: block; max-width: 100%; }
+
+    .nf-container {
+      width: 100%;
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 16px;
+    }
+
+    @media (min-width: 640px) {
+      .nf-container { padding: 0 24px; }
+    }
+
+    /* Navbar */
+    .nf-nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(9, 9, 11, 0.9);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--nf-border);
+    }
+
+    .nf-nav-inner {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .nf-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: 'Outfit', 'Hind Siliguri', sans-serif;
+      font-weight: 800;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .nf-brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--nf-accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 0 20px rgba(225, 29, 72, 0.3);
+    }
+
+    .nf-brand-icon img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .nf-nav-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      justify-content: flex-end;
+      min-width: 0;
+    }
+
+    .nf-search-wrap {
+      position: relative;
+      max-width: 280px;
+      width: 100%;
+      display: none;
+    }
+
+    @media (min-width: 640px) {
+      .nf-search-wrap { display: block; }
+    }
+
+    .nf-search-input {
+      width: 100%;
+      height: 38px;
+      padding: 0 12px 0 36px;
+      border-radius: 10px;
+      background: var(--nf-surface);
+      border: 1px solid var(--nf-border);
+      color: #fff;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .nf-search-input:focus {
+      border-color: rgba(225, 29, 72, 0.65);
+    }
+
+    .nf-search-icon {
+      position: absolute;
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 15px;
+      height: 15px;
+      color: var(--nf-dim);
+      pointer-events: none;
+    }
+
+    .nf-lang-btn {
+      height: 38px;
+      padding: 0 12px;
+      border-radius: 10px;
+      background: var(--nf-surface);
+      border: 1px solid var(--nf-border);
+      color: var(--nf-text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .nf-lang-btn:hover {
+      background: var(--nf-surface-2);
+      border-color: var(--nf-border-strong);
+    }
+
+    .nf-mobile-search {
+      padding: 0 16px 12px;
+      display: block;
+    }
+
+    @media (min-width: 640px) {
+      .nf-mobile-search { display: none; }
+    }
+
+    .nf-mobile-search .nf-search-wrap {
+      display: block;
+      max-width: none;
+    }
+
+    /* Main Layout */
+    .nf-main {
+      padding: 20px 0 56px;
+      min-height: calc(100vh - 160px);
+    }
+
+    /* Hero */
+    .nf-hero {
+      position: relative;
+      border-radius: 20px;
+      overflow: hidden;
+      min-height: 290px;
+      background: var(--nf-surface);
+      border: 1px solid var(--nf-border);
+      margin-bottom: 24px;
+      display: flex;
+      align-items: flex-end;
+    }
+
+    @media (min-width: 768px) {
+      .nf-hero { min-height: 380px; }
+    }
+
+    .nf-hero-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: brightness(0.6);
+    }
+
+    .nf-hero-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, rgba(9,9,11,0.94) 0%, rgba(9,9,11,0.72) 52%, rgba(9,9,11,0.2) 100%),
+                  linear-gradient(0deg, rgba(9,9,11,0.96) 0%, rgba(9,9,11,0) 60%);
+    }
+
+    .nf-hero-content {
+      position: relative;
+      z-index: 2;
+      padding: 24px;
+      max-width: 640px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    @media (min-width: 768px) {
+      .nf-hero-content { padding: 36px; gap: 14px; }
+    }
+
+    .nf-meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--nf-muted);
+    }
+
+    .nf-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      background: rgba(225, 29, 72, 0.16);
+      color: #fda4af;
+      border: 1px solid rgba(225, 29, 72, 0.35);
+    }
+
+    .nf-badge-green {
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.32);
+    }
+
+    .nf-badge-amber {
+      background: rgba(245, 158, 11, 0.14);
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.32);
+    }
+
+    .nf-hero-title {
+      font-family: 'Outfit', 'Hind Siliguri', sans-serif;
+      font-size: 28px;
+      line-height: 1.12;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    @media (min-width: 768px) {
+      .nf-hero-title { font-size: 42px; }
+    }
+
+    .nf-hero-desc {
+      font-size: 13.5px;
+      color: #d4d4d8;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .nf-btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 0 22px;
+      border-radius: 12px;
+      background: var(--nf-accent);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+      width: fit-content;
+      transition: background 0.15s, transform 0.15s;
+    }
+
+    .nf-btn-primary:hover {
+      background: var(--nf-accent-hover);
+      transform: translateY(-1px);
+    }
+
+    .nf-btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 40px;
+      padding: 0 16px;
+      border-radius: 10px;
+      background: var(--nf-surface);
+      color: var(--nf-text);
+      border: 1px solid var(--nf-border-strong);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .nf-btn-secondary:hover { background: var(--nf-surface-2); }
+
+    /* Categories */
+    .nf-cats {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      margin-bottom: 20px;
+      scrollbar-width: none;
+    }
+
+    .nf-cats::-webkit-scrollbar { display: none; }
+
+    .nf-cat-btn {
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 10px;
+      background: var(--nf-surface);
+      border: 1px solid var(--nf-border);
+      color: var(--nf-muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.15s;
+    }
+
+    .nf-cat-btn:hover { color: #fff; border-color: var(--nf-border-strong); }
+    .nf-cat-btn.active {
+      background: var(--nf-accent);
+      border-color: var(--nf-accent);
+      color: #fff;
+    }
+
+    /* Section Header */
+    .nf-sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      gap: 10px;
+    }
+
+    .nf-sec-title {
+      font-family: 'Outfit', 'Hind Siliguri', sans-serif;
+      font-size: 20px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .nf-sec-count {
+      font-size: 12px;
+      color: var(--nf-dim);
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Drama Grid */
+    .nf-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    @media (min-width: 640px) {
+      .nf-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+    }
+
+    @media (min-width: 1024px) {
+      .nf-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px; }
+    }
+
+    .nf-card {
+      background: var(--nf-surface);
+      border: 1px solid var(--nf-border);
+      border-radius: var(--nf-radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.2s, border-color 0.2s;
+    }
+
+    .nf-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(225, 29, 72, 0.5);
+    }
+
+    .nf-card-poster {
+      position: relative;
+      aspect-ratio: 2 / 3;
+      background: #18181d;
+      overflow: hidden;
+    }
+
+    .nf-card-poster img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: transform 0.35s ease;
+    }
+
+    .nf-card:hover .nf-card-poster img { transform: scale(1.04); }
+
+    .nf-ep-tag {
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(9, 9, 11, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .nf-status-tag {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(225, 29, 72, 0.9);
+      font-size: 10px;
+      font-weight: 700;
+      color: #fff;
+      text-transform: uppercase;
+    }
+
+    .nf-card-body {
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nf-card-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .nf-card-meta {
+      font-size: 11.5px;
+      color: var(--nf-dim);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .nf-empty {
+      background: var(--nf-surface);
+      border: 1px solid var(--nf-border);
+      border-radius: 16px;
+      padding: 40px 20px;
+      text-align: center;
+      color: var(--nf-muted);
+      font-size: 14px;
+    }
+
+    /* Post / Drama Details View */
+    .nf-back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--nf-muted);
+      margin-bottom: 14px;
+      transition: color 0.15s;
+    }
+
+    .nf-back-link:hover { color: #fff; }
+
+    .nf-player-card {
+      background: var(--nf-surface);
+      border: 1px solid var(--nf-border);
+      border-radius: 18px;
+      overflow: hidden;
+      margin-bottom: 22px;
+    }
+
+    .nf-player-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .nf-player-stage iframe,
+    .nf-player-stage video {
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    .nf-locked-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      gap: 12px;
+      background: radial-gradient(circle at center, rgba(225,29,72,0.18), rgba(9,9,11,0.96) 70%);
+    }
+
+    .nf-lock-circle {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: rgba(225, 29, 72, 0.16);
+      border: 1px solid rgba(225, 29, 72, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fb7185;
+    }
+
+    .nf-player-info {
+      padding: 16px 18px;
+      border-top: 1px solid var(--nf-border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .nf-now-playing {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .nf-detail-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+
+    @media (min-width: 900px) {
+      .nf-detail-grid { grid-template-columns: 1.45fr 1fr; align-items: start; }
+    }
+
+    .nf-panel {
+      background: var(--nf-surface);
+      border: 1px solid var(--nf-border);
+      border-radius: 16px;
+      padding: 18px;
+    }
+
+    .nf-drama-header {
+      display: flex;
+      gap: 16px;
+      align-items: flex-start;
+    }
+
+    .nf-drama-poster {
+      width: 92px;
+      aspect-ratio: 2 / 3;
+      border-radius: 10px;
+      object-fit: cover;
+      flex-shrink: 0;
+      border: 1px solid var(--nf-border);
+    }
+
+    @media (min-width: 640px) {
+      .nf-drama-poster { width: 120px; }
+    }
+
+    .nf-drama-title {
+      font-family: 'Outfit', 'Hind Siliguri', sans-serif;
+      font-size: 22px;
+      font-weight: 800;
+      color: #fff;
+      line-height: 1.2;
+      margin-bottom: 6px;
+    }
+
+    .nf-drama-desc {
+      margin-top: 14px;
+      font-size: 13.5px;
+      color: #d4d4d8;
+      line-height: 1.65;
+    }
+
+    .nf-ep-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-top: 12px;
+      max-height: 520px;
+      overflow-y: auto;
+    }
+
+    .nf-ep-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: 12px;
+      background: var(--nf-surface-2);
+      border: 1px solid var(--nf-border);
+      color: #fff;
+      cursor: pointer;
+      text-align: left;
+      width: 100%;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .nf-ep-item:hover { border-color: var(--nf-border-strong); }
+    .nf-ep-item.active {
+      border-color: rgba(225, 29, 72, 0.75);
+      background: rgba(225, 29, 72, 0.12);
+    }
+
+    .nf-ep-num {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: #09090b;
+      border: 1px solid var(--nf-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .nf-ep-item.active .nf-ep-num {
+      background: var(--nf-accent);
+      border-color: var(--nf-accent);
+    }
+
+    .nf-ep-meta {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .nf-ep-title {
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .nf-ep-dur {
+      font-size: 11px;
+      color: var(--nf-dim);
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Unlock Modal */
+    .nf-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(0, 0, 0, 0.82);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .nf-modal-backdrop.open { display: flex; }
+
+    .nf-modal {
+      width: 100%;
+      max-width: 440px;
+      background: var(--nf-surface);
+      border: 1px solid var(--nf-border-strong);
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .nf-modal-head {
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--nf-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .nf-modal-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .nf-modal-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: transparent;
+      border: 1px solid var(--nf-border);
+      color: var(--nf-muted);
+      cursor: pointer;
+      font-size: 16px;
+    }
+
+    .nf-modal-body {
+      padding: 20px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .nf-timer-box {
+      background: #09090b;
+      border: 1px solid var(--nf-border);
+      border-radius: 12px;
+      padding: 16px;
+      text-align: center;
+    }
+
+    .nf-timer-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 36px;
+      font-weight: 700;
+      color: #fb7185;
+      line-height: 1.1;
+    }
+
+    .nf-progress-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 99px;
+      background: #27272a;
+      overflow: hidden;
+      margin-top: 10px;
+    }
+
+    .nf-progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--nf-accent);
+      transition: width 0.25s linear;
+    }
+
+    .nf-captcha-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nf-captcha-input {
+      flex: 1;
+      height: 42px;
+      padding: 0 12px;
+      border-radius: 10px;
+      background: #09090b;
+      border: 1px solid var(--nf-border-strong);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      font-family: 'JetBrains Mono', monospace;
+      outline: none;
+    }
+
+    .nf-error-text {
+      font-size: 12px;
+      color: #fda4af;
+      background: rgba(225, 29, 72, 0.12);
+      border: 1px solid rgba(225, 29, 72, 0.3);
+      padding: 8px 10px;
+      border-radius: 8px;
+    }
+
+    /* Footer */
+    .nf-footer {
+      border-top: 1px solid var(--nf-border);
+      padding: 24px 0;
+      color: var(--nf-dim);
+      font-size: 12.5px;
+      text-align: center;
+    }
+
+    .nf-raw-post-source {
+      display: none;
+    }
+
+    .nf-standard-article {
+      background: var(--nf-surface);
+      border: 1px solid var(--nf-border);
+      border-radius: 16px;
+      padding: 24px;
+      color: #e4e4e7;
+      line-height: 1.75;
+    }
+
+    .nf-standard-article h1 {
+      font-family: 'Outfit', 'Hind Siliguri', sans-serif;
+      font-size: 26px;
+      color: #fff;
+      margin-bottom: 12px;
+    }
+
+    .nf-skeleton {
+      aspect-ratio: 2 / 3;
+      border-radius: var(--nf-radius);
+      background: linear-gradient(90deg, #141418 25%, #1d1d24 50%, #141418 75%);
+      background-size: 200% 100%;
+      animation: nfShimmer 1.3s infinite;
+    }
+
+    @keyframes nfShimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+  ]]></b:skin>
+</head>
+
+<body>
+  <!-- Navbar -->
+  <header class='nf-nav'>
+    <div class='nf-container nf-nav-inner'>
+      <a class='nf-brand' expr:href='data:blog.homepageUrl'>
+        <span class='nf-brand-icon'>
+          <img alt='NatokFlix' src='https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEge0RxXkXIOPA36aC8_3XzzR71VVapAFo9lNGaKPN_o-U6zI-Xn-_4odEnw0DNMXc06OeO-TFp0yPz6PiITrEGmfPgh-QvHXZyaGgfHSRMtKEVwDeA4ZzKMmOQPyKJ0t9KmN2lm9I94ZeURIa5SBj7foXbVF4ZfC-_06ECCHNDxF-91HuPmkbrLQcr3CVsM/s1600/favicon.ico'/>
+        </span>
+        <span id='nf-site-name'><data:blog.title/></span>
+      </a>
+
+      <div class='nf-nav-right'>
+        <div class='nf-search-wrap'>
+          <svg class='nf-search-icon' fill='none' stroke='currentColor' stroke-width='2' viewBox='0 0 24 24'>
+            <circle cx='11' cy='11' r='8'/>
+            <path d='m21 21-4.3-4.3'/>
+          </svg>
+          <input class='nf-search-input' id='nf-search-desktop' placeholder='Search dramas...' type='search'/>
+        </div>
+        <button class='nf-lang-btn' id='nf-lang-toggle' type='button'>EN</button>
+      </div>
+    </div>
+    <div class='nf-mobile-search' id='nf-mobile-search-box'>
+      <div class='nf-search-wrap'>
+        <svg class='nf-search-icon' fill='none' stroke='currentColor' stroke-width='2' viewBox='0 0 24 24'>
+          <circle cx='11' cy='11' r='8'/>
+          <path d='m21 21-4.3-4.3'/>
+        </svg>
+        <input class='nf-search-input' id='nf-search-mobile' placeholder='Search dramas...' type='search'/>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class='nf-main'>
+    <div class='nf-container'>
+      <!-- Home / Catalog View Container -->
+      <div id='nf-home-app' style='display:none;'>
+        <div id='nf-hero-slot'/>
+        <div class='nf-cats' id='nf-cats-slot'/>
+        <div class='nf-sec-head'>
+          <h2 class='nf-sec-title' id='nf-grid-heading'>All Dramas</h2>
+          <span class='nf-sec-count' id='nf-grid-count'/>
+        </div>
+        <div class='nf-grid' id='nf-grid-slot'>
+          <div class='nf-skeleton'/>
+          <div class='nf-skeleton'/>
+          <div class='nf-skeleton'/>
+          <div class='nf-skeleton'/>
+          <div class='nf-skeleton'/>
+        </div>
+      </div>
+
+      <!-- Drama / Episode Player View Container -->
+      <div id='nf-drama-app' style='display:none;'/>
+
+      <!-- Required Blogger Main Section -->
+      <b:section class='main' id='main' maxwidgets='1' name='Main Content' showaddelement='no'>
+        <b:widget id='Blog1' locked='true' title='Blog Posts' type='Blog' version='2'>
+          <b:includable id='main'>
+            <b:if cond='data:view.isSingleItem'>
+              <b:loop values='data:posts' var='post'>
+                <article class='nf-raw-post-source' id='nf-single-post-source'>
+                  <h1 id='nf-single-post-title'><data:post.title/></h1>
+                  <div id='nf-single-post-body'><data:post.body/></div>
+                </article>
+              </b:loop>
+            <b:else/>
+              <div class='nf-raw-post-source' id='nf-index-marker'/>
+            </b:if>
+          </b:includable>
+        </b:widget>
+      </b:section>
+    </div>
+  </main>
+
+  <!-- Unlock Direct-Link Modal -->
+  <div aria-hidden='true' class='nf-modal-backdrop' id='nf-unlock-modal'>
+    <div class='nf-modal' role='dialog'>
+      <div class='nf-modal-head'>
+        <div class='nf-modal-title' id='nf-modal-title'>Unlock Episode</div>
+        <button aria-label='Close' class='nf-modal-close' id='nf-modal-close' type='button'>&#215;</button>
+      </div>
+      <div class='nf-modal-body' id='nf-modal-body'/>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class='nf-footer'>
+    <div class='nf-container'>
+      <p>&#169; <span id='nf-year'>2026</span> <data:blog.title/> &#8212; <span id='nf-footer-copy'>Short Drama Streaming</span></p>
+    </div>
+  </footer>
+
+  <!-- NatokFlix Theme Config and App Script -->
+  <script type='text/javascript'>
+  //<![CDATA[
+  (function () {
+    'use strict';
+
+    /* =====================================================================
+       NATOKFLIX BLOGGER SETTINGS (Edit only this block if needed)
+       - monetagEnabled: true  => Monetag Ads ON
+       - monetagEnabled: false => Monetag Ads OFF
+       - requiredWaitSeconds: wait time for locked episode direct-link unlock
+       ===================================================================== */
+    var NF_CONFIG = {
+      siteName: 'NatokFlix',
+      siteNameBn: 'নাটকফ্লিক্স',
+      monetagEnabled: true,
+      monetagScriptUrl: 'https://quge5.com/88/tag.min.js',
+      monetagZoneId: '324691',
+      defaultDirectAdLink: 'https://asiafilm.org/4/d65d7b18dbba53fd19e9731c311b2d68',
+      requiredWaitSeconds: 25,
+      defaultLanguage: 'en',
+      unlockPolicy: 'persistent', // 'persistent' (localStorage) or 'session' (sessionStorage)
+      categories: ['All', 'Romance', 'Thriller', 'Family Drama', 'Comedy', 'Mystery']
+    };
+
+    var I18N = {
+      en: {
+        search: 'Search dramas...',
+        allDramas: 'All Dramas',
+        watchNow: 'Watch Now',
+        episodes: 'Episodes',
+        free: 'Free',
+        locked: 'Locked',
+        unlocked: 'Unlocked',
+        backHome: 'Back to Home',
+        noDramas: 'No dramas found. Publish a drama post using the NatokFlix Post Generator.',
+        unlockTitle: 'Unlock Episode',
+        unlockDesc: 'Click the button below to open the sponsor direct link in a new tab and stay there for {s} seconds. After {s} seconds, return and solve the quick math captcha.',
+        openAdBtn: 'Open Direct Ad Link ({s}s)',
+        waitingTitle: 'Keep the ad tab open...',
+        waitingSub: 'After the countdown finishes, solve the captcha below to unlock.',
+        captchaLabel: 'Solve to Unlock:',
+        verifyBtn: 'Verify & Watch Episode',
+        wrongCaptcha: 'Wrong answer. Please try again.',
+        lockedBannerTitle: 'This episode is locked',
+        lockedBannerSub: 'Complete a quick {s}s sponsor visit to unlock and stream immediately.',
+        unlockNowBtn: 'Unlock Episode ({s}s)',
+        noVideo: 'Video link is not available for this episode yet.',
+        ongoing: 'Ongoing',
+        completed: 'Completed',
+        views: 'views',
+        footer: 'Short Drama Streaming'
+      },
+      bn: {
+        search: 'নাটক খুঁজুন...',
+        allDramas: 'সব নাটক',
+        watchNow: 'এখনই দেখুন',
+        episodes: 'পর্বসমূহ',
+        free: 'ফ্রি',
+        locked: 'লকড',
+        unlocked: 'আনলকড',
+        backHome: 'হোমে ফিরে যান',
+        noDramas: 'কোনো নাটক পাওয়া যায়নি। Post Generator দিয়ে নতুন নাটক পোস্ট করুন।',
+        unlockTitle: 'এপিসোড আনলক করুন',
+        unlockDesc: 'নিচের বাটনে ক্লিক করে সরাসরি বিজ্ঞাপনের লিংক ওপেন করুন এবং {s} সেকেন্ড অবস্থান করুন। সময় শেষ হলে ফিরে এসে সহজ যোগফল ক্যাপচা পূরণ করুন।',
+        openAdBtn: 'বিজ্ঞাপনের লিংক ওপেন করুন ({s} সেকেন্ড)',
+        waitingTitle: 'বিজ্ঞাপনের ট্যাবটি খোলা রাখুন...',
+        waitingSub: 'সময় শেষ হলে নিচের যোগফল ক্যাপচা পূরণ করে ভিডিও দেখুন।',
+        captchaLabel: 'আনলক করতে উত্তর দিন:',
+        verifyBtn: 'ভেরিফাই ও ভিডিও দেখুন',
+        wrongCaptcha: 'উত্তরটি ভুল হয়েছে। আবার চেষ্টা করুন।',
+        lockedBannerTitle: 'এই এপিসোডটি লক করা আছে',
+        lockedBannerSub: 'মাত্র {s} সেকেন্ড বিজ্ঞাপনে ভিজিট করে এপিসোডটি আনলক করুন।',
+        unlockNowBtn: 'আনলক করুন ({s} সেকেন্ড)',
+        noVideo: 'এই এপিসোডের ভিডিও লিংক এখনো যোগ করা হয়নি।',
+        ongoing: 'চলমান',
+        completed: 'সম্পূর্ণ',
+        views: 'ভিউ',
+        footer: 'শর্ট ড্রামা স্ট্রিমিং'
+      },
+      hi: {
+        search: 'ड्रामा खोजें...',
+        allDramas: 'सभी ड्रामा',
+        watchNow: 'अभी देखें',
+        episodes: 'एपिसोड',
+        free: 'फ्री',
+        locked: 'लॉक',
+        unlocked: 'अनलॉक',
+        backHome: 'होम पर वापस जाएं',
+        noDramas: 'कोई ड्रामा नहीं मिला। Post Generator से नया ड्रामा पोस्ट करें।',
+        unlockTitle: 'एपिसोड अनलॉक करें',
+        unlockDesc: 'नीचे बटन दबाकर सीधा विज्ञापन लिंक खोलें और {s} सेकंड वहां रुकें। इसके बाद वापस आकर आसान गणित कैप्चा भरें।',
+        openAdBtn: 'विज्ञापन लिंक खोलें ({s} सेकंड)',
+        waitingTitle: 'विज्ञापन टैब खुला रखें...',
+        waitingSub: 'समय पूरा होते ही कैप्चा भरकर वीडियो देखें।',
+        captchaLabel: 'अनलॉक करने के लिए उत्तर दें:',
+        verifyBtn: 'सत्यापित करें और देखें',
+        wrongCaptcha: 'गलत उत्तर। कृपया फिर से प्रयास करें।',
+        lockedBannerTitle: 'यह एपिसोड लॉक है',
+        lockedBannerSub: 'वीडियो देखने के लिए {s} सेकंड का विज्ञापन पूरा करें।',
+        unlockNowBtn: 'अनलॉक करें ({s} सेकंड)',
+        noVideo: 'इस एपिसोड का वीडियो लिंक अभी उपलब्ध नहीं है।',
+        ongoing: 'जारी',
+        completed: 'पूरा',
+        views: 'व्यूज',
+        footer: 'शॉर्ट ड्रामा स्ट्रीमिंग'
+      }
+    };
+
+    var lang = localStorage.getItem('nf_lang') || NF_CONFIG.defaultLanguage;
+    if (!I18N[lang]) lang = 'en';
+
+    function t(key) {
+      var str = (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
+      return str.replace(/\{s\}/g, String(NF_CONFIG.requiredWaitSeconds));
+    }
+
+    function esc(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function safeUrl(url) {
+      var u = String(url || '').trim();
+      if (/^https?:\/\//i.test(u)) return u;
+      return '';
+    }
+
+    function formatViews(num) {
+      var n = Number(num) || 0;
+      if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+      if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
+      return String(n);
+    }
+
+    function formatDuration(sec) {
+      var s = Math.max(0, Math.round(Number(sec) || 0));
+      if (!s) return '';
+      var m = Math.floor(s / 60);
+      var r = s % 60;
+      return m + ':' + (r < 10 ? '0' : '') + r;
+    }
+
+    function getUnlockStore() {
+      return NF_CONFIG.unlockPolicy === 'session' ? sessionStorage : localStorage;
+    }
+
+    function isEpisodeUnlocked(dramaId, ep) {
+      if (ep.isFree === true) return true;
+      var key = 'nf_unlocked_' + dramaId + '_' + (ep.episodeNumber || ep.title || '1');
+      try {
+        return getUnlockStore().getItem(key) === '1';
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function markEpisodeUnlocked(dramaId, ep) {
+      var key = 'nf_unlocked_' + dramaId + '_' + (ep.episodeNumber || ep.title || '1');
+      try {
+        getUnlockStore().setItem(key, '1');
+      } catch (e) {}
+    }
+
+    function resolveEmbedUrl(ep) {
+      var embed = safeUrl(ep.embedUrl);
+      if (embed) return { type: 'iframe', url: embed };
+
+      var yt = safeUrl(ep.youtubeUrl);
+      if (yt) {
+        var m = yt.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{6,})/);
+        if (m && m[1]) {
+          return { type: 'iframe', url: 'https://www.youtube-nocookie.com/embed/' + m[1] + '?autoplay=1&rel=0' };
+        }
+        return { type: 'iframe', url: yt };
+      }
+
+      var video = safeUrl(ep.videoUrl);
+      if (video && /\.(mp4|webm|m3u8)(\?|$)/i.test(video)) {
+        return { type: 'video', url: video };
+      }
+
+      return null;
+    }
+
+    /* Monetag Master Script Loader */
+    function loadMonetag() {
+      if (!NF_CONFIG.monetagEnabled) return;
+      if (document.querySelector('script[data-nf-monetag="true"]')) return;
+      var s = document.createElement('script');
+      s.src = NF_CONFIG.monetagScriptUrl;
+      s.dataset.zone = NF_CONFIG.monetagZoneId;
+      s.async = true;
+      s.setAttribute('data-cfasync', 'false');
+      s.setAttribute('data-nf-monetag', 'true');
+      document.head.appendChild(s);
+    }
+
+    function applyStaticTranslations() {
+      var siteEl = document.getElementById('nf-site-name');
+      if (siteEl) siteEl.textContent = lang === 'bn' ? NF_CONFIG.siteNameBn : NF_CONFIG.siteName;
+      var langBtn = document.getElementById('nf-lang-toggle');
+      if (langBtn) langBtn.textContent = lang === 'bn' ? 'বাংলা' : (lang === 'hi' ? 'हिन्दी' : 'EN');
+      var sd = document.getElementById('nf-search-desktop');
+      var sm = document.getElementById('nf-search-mobile');
+      if (sd) sd.placeholder = t('search');
+      if (sm) sm.placeholder = t('search');
+      var fc = document.getElementById('nf-footer-copy');
+      if (fc) fc.textContent = t('footer');
+      var yr = document.getElementById('nf-year');
+      if (yr) yr.textContent = String(new Date().getFullYear());
+    }
+
+    function parseDramaFromHtml(html) {
+      if (!html) return null;
+      var tmp = document.createElement('div');
+      tmp.innerHTML = html;
+      var script = tmp.querySelector('script.nf-drama-data');
+      if (!script) return null;
+      try {
+        var raw = JSON.parse(script.textContent || script.innerText || '{}');
+        if (!raw || typeof raw !== 'object' || !raw.title) return null;
+        return raw;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function getLocalizedField(obj, enKey, bnKey) {
+      if (lang === 'bn' && obj[bnKey]) return obj[bnKey];
+      return obj[enKey] || '';
+    }
+
+    /* ================= HOME / CATALOG VIEW ================= */
+    var allDramas = [];
+    var activeCategory = 'All';
+    var searchTerm = '';
+
+    function renderHome() {
+      var heroSlot = document.getElementById('nf-hero-slot');
+      var catsSlot = document.getElementById('nf-cats-slot');
+      var gridSlot = document.getElementById('nf-grid-slot');
+      var heading = document.getElementById('nf-grid-heading');
+      var countEl = document.getElementById('nf-grid-count');
+      if (!heroSlot || !catsSlot || !gridSlot) return;
+
+      // Categories
+      var catSet = {};
+      NF_CONFIG.categories.forEach(function (c) { catSet[c] = true; });
+      allDramas.forEach(function (d) {
+        if (d.category) catSet[d.category] = true;
+      });
+      var cats = Object.keys(catSet);
+      catsSlot.innerHTML = cats.map(function (c) {
+        var cls = c === activeCategory ? 'nf-cat-btn active' : 'nf-cat-btn';
+        var label = c === 'All' ? t('allDramas') : c;
+        return '<button type="button" class="' + cls + '" data-cat="' + esc(c) + '">' + esc(label) + '</button>';
+      }).join('');
+      catsSlot.querySelectorAll('.nf-cat-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          activeCategory = btn.getAttribute('data-cat') || 'All';
+          renderHome();
+        });
+      });
+
+      // Filter dramas
+      var q = searchTerm.trim().toLowerCase();
+      var filtered = allDramas.filter(function (d) {
+        if (activeCategory !== 'All' && d.category !== activeCategory) return false;
+        if (!q) return true;
+        var hay = [d.title, d.titleBn, d.category, d.description, d.descriptionBn].join(' ').toLowerCase();
+        return hay.indexOf(q) !== -1;
+      });
+
+      // Hero (featured or latest)
+      if (!q && activeCategory === 'All' && allDramas.length > 0) {
+        var hero = allDramas.find(function (d) { return d.isFeatured; }) || allDramas[0];
+        var hTitle = getLocalizedField(hero, 'title', 'titleBn');
+        var hDesc = getLocalizedField(hero, 'description', 'descriptionBn');
+        var hBg = safeUrl(hero.coverUrl) || safeUrl(hero.posterUrl);
+        var epLen = Array.isArray(hero.episodes) ? hero.episodes.length : 0;
+        var stText = hero.status === 'Completed' ? t('completed') : t('ongoing');
+        heroSlot.innerHTML =
+          '<section class="nf-hero">' +
+          (hBg ? '<img class="nf-hero-bg" src="' + esc(hBg) + '" alt="' + esc(hTitle) + '" referrerpolicy="no-referrer"/>' : '') +
+          '<div class="nf-hero-overlay"></div>' +
+          '<div class="nf-hero-content">' +
+          '<div class="nf-meta-row">' +
+          '<span class="nf-badge">' + esc(hero.category || 'Drama') + '</span>' +
+          '<span class="nf-badge nf-badge-green">' + esc(stText) + '</span>' +
+          (hero.releaseYear ? '<span>' + esc(hero.releaseYear) + '</span>' : '') +
+          '<span>&#8226; ' + esc(epLen) + ' ' + esc(t('episodes')) + '</span>' +
+          '</div>' +
+          '<h1 class="nf-hero-title">' + esc(hTitle) + '</h1>' +
+          (hDesc ? '<p class="nf-hero-desc">' + esc(hDesc) + '</p>' : '') +
+          '<a class="nf-btn-primary" href="' + esc(hero.postUrl) + '">&#9654; ' + esc(t('watchNow')) + '</a>' +
+          '</div></section>';
+      } else {
+        heroSlot.innerHTML = '';
+      }
+
+      if (heading) {
+        heading.textContent = q
+          ? '"' + searchTerm.trim() + '"'
+          : (activeCategory === 'All' ? t('allDramas') : activeCategory);
+      }
+      if (countEl) countEl.textContent = String(filtered.length);
+
+      if (filtered.length === 0) {
+        gridSlot.className = '';
+        gridSlot.innerHTML = '<div class="nf-empty">' + esc(t('noDramas')) + '</div>';
+        return;
+      }
+
+      gridSlot.className = 'nf-grid';
+      gridSlot.innerHTML = filtered.map(function (d) {
+        var title = getLocalizedField(d, 'title', 'titleBn');
+        var poster = safeUrl(d.posterUrl) || safeUrl(d.coverUrl);
+        var epCount = Array.isArray(d.episodes) ? d.episodes.length : 0;
+        var st = d.status === 'Completed' ? t('completed') : t('ongoing');
+        return (
+          '<a class="nf-card" href="' + esc(d.postUrl) + '">' +
+          '<div class="nf-card-poster">' +
+          (poster ? '<img src="' + esc(poster) + '" alt="' + esc(title) + '" loading="lazy" referrerpolicy="no-referrer"/>' : '') +
+          '<span class="nf-status-tag">' + esc(st) + '</span>' +
+          '<span class="nf-ep-tag">EP ' + esc(epCount) + '</span>' +
+          '</div>' +
+          '<div class="nf-card-body">' +
+          '<div class="nf-card-title">' + esc(title) + '</div>' +
+          '<div class="nf-card-meta">' +
+          '<span>' + esc(d.category || 'Drama') + '</span>' +
+          '<span>' + (d.viewCount ? esc(formatViews(d.viewCount)) + ' ' + esc(t('views')) : esc(d.releaseYear || '')) + '</span>' +
+          '</div>' +
+          '</div>' +
+          '</a>'
+        );
+      }).join('');
+    }
+
+    function initHome() {
+      var homeApp = document.getElementById('nf-home-app');
+      if (homeApp) homeApp.style.display = 'block';
+
+      function onSearch(val) {
+        searchTerm = val;
+        var sd = document.getElementById('nf-search-desktop');
+        var sm = document.getElementById('nf-search-mobile');
+        if (sd && sd.value !== val) sd.value = val;
+        if (sm && sm.value !== val) sm.value = val;
+        renderHome();
+      }
+      var sd = document.getElementById('nf-search-desktop');
+      var sm = document.getElementById('nf-search-mobile');
+      if (sd) sd.addEventListener('input', function () { onSearch(sd.value); });
+      if (sm) sm.addEventListener('input', function () { onSearch(sm.value); });
+
+      fetch('/feeds/posts/default?alt=json&max-results=150')
+        .then(function (r) { return r.json(); })
+        .then(function (json) {
+          var entries = (json && json.feed && json.feed.entry) || [];
+          allDramas = [];
+          entries.forEach(function (entry) {
+            var content = (entry.content && entry.content.$t) || '';
+            var parsed = parseDramaFromHtml(content);
+            if (!parsed) return;
+            var linkObj = (entry.link || []).find(function (l) { return l.rel === 'alternate'; });
+            parsed.postUrl = linkObj ? linkObj.href : '#';
+            parsed.id = parsed.id || parsed.slug || String(entry.id && entry.id.$t || '');
+            parsed.episodes = Array.isArray(parsed.episodes) ? parsed.episodes.slice().sort(function (a, b) {
+              return (Number(a.episodeNumber) || 0) - (Number(b.episodeNumber) || 0);
+            }) : [];
+            allDramas.push(parsed);
+          });
+          renderHome();
+        })
+        .catch(function () {
+          var gridSlot = document.getElementById('nf-grid-slot');
+          if (gridSlot) {
+            gridSlot.className = '';
+            gridSlot.innerHTML = '<div class="nf-empty">' + esc(t('noDramas')) + '</div>';
+          }
+        });
+    }
+
+    /* ================= DRAMA & EPISODE PLAYER VIEW ================= */
+    var currentDrama = null;
+    var activeEpIndex = 0;
+    var timerInterval = null;
+    var captchaAnswer = 0;
+
+    function closeUnlockModal() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+      var modal = document.getElementById('nf-unlock-modal');
+      if (modal) {
+        modal.classList.remove('open');
+        modal.setAttribute('aria-hidden', 'true');
+      }
+    }
+
+    function openUnlockModal(drama, ep, onUnlocked) {
+      var modal = document.getElementById('nf-unlock-modal');
+      var titleEl = document.getElementById('nf-modal-title');
+      var bodyEl = document.getElementById('nf-modal-body');
+      if (!modal || !bodyEl) return;
+
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+
+      var epTitle = getLocalizedField(ep, 'title', 'titleBn') || ('Episode ' + ep.episodeNumber);
+      if (titleEl) titleEl.textContent = t('unlockTitle') + ' — ' + epTitle;
+
+      var adUrl = safeUrl(ep.adDirectLink) || safeUrl(NF_CONFIG.defaultDirectAdLink);
+      var waitSec = Math.max(5, Number(NF_CONFIG.requiredWaitSeconds) || 25);
+
+      function renderStep1() {
+        bodyEl.innerHTML =
+          '<p style="font-size:13.5px;color:#d4d4d8;line-height:1.6;">' + esc(t('unlockDesc')) + '</p>' +
+          (adUrl
+            ? '<a class="nf-btn-primary" style="width:100%;" id="nf-open-ad-link" href="' + esc(adUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(t('openAdBtn')) + '</a>'
+            : '<button class="nf-btn-primary" style="width:100%;" id="nf-open-ad-link" type="button">' + esc(t('openAdBtn')) + '</button>');
+
+        var btn = document.getElementById('nf-open-ad-link');
+        if (btn) {
+          btn.addEventListener('click', function () {
+            // Native anchor opens the real direct link directly in a new tab (NO iframe, NO preventDefault).
+            setTimeout(renderStep2Timer, 80);
+          });
+        }
+      }
+
+      function renderStep2Timer() {
+        var endAt = Date.now() + waitSec * 1000;
+        bodyEl.innerHTML =
+          '<div class="nf-timer-box">' +
+          '<div class="nf-timer-num" id="nf-timer-num">' + waitSec + 's</div>' +
+          '<p style="font-size:12.5px;color:#a1a1aa;margin-top:6px;">' + esc(t('waitingTitle')) + '</p>' +
+          '<div class="nf-progress-track"><div class="nf-progress-bar" id="nf-progress-bar"></div></div>' +
+          '</div>' +
+          '<p style="font-size:12.5px;color:#71717a;text-align:center;">' + esc(t('waitingSub')) + '</p>';
+
+        function tick() {
+          var remainingMs = Math.max(0, endAt - Date.now());
+          var remainingSec = Math.ceil(remainingMs / 1000);
+          var pct = Math.min(100, ((waitSec * 1000 - remainingMs) / (waitSec * 1000)) * 100);
+          var tn = document.getElementById('nf-timer-num');
+          var pb = document.getElementById('nf-progress-bar');
+          if (tn) tn.textContent = remainingSec + 's';
+          if (pb) pb.style.width = pct + '%';
+          if (remainingMs <= 0) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+            renderStep3Captcha();
+          }
+        }
+        tick();
+        timerInterval = setInterval(tick, 250);
+      }
+
+      function renderStep3Captcha() {
+        var a = Math.floor(Math.random() * 8) + 2;
+        var b = Math.floor(Math.random() * 8) + 1;
+        captchaAnswer = a + b;
+        bodyEl.innerHTML =
+          '<p style="font-size:13.5px;color:#6ee7b7;font-weight:600;">&#10003; ' + waitSec + 's Complete!</p>' +
+          '<div class="nf-timer-box" style="padding:14px;">' +
+          '<div style="font-size:12px;color:#a1a1aa;margin-bottom:4px;">' + esc(t('captchaLabel')) + '</div>' +
+          '<div style="font-family:JetBrains Mono,monospace;font-size:26px;font-weight:700;color:#fff;">' + a + ' + ' + b + ' = ?</div>' +
+          '</div>' +
+          '<div class="nf-captcha-row">' +
+          '<input type="number" inputmode="numeric" id="nf-captcha-input" class="nf-captcha-input" placeholder="?"/>' +
+          '<button type="button" id="nf-captcha-verify" class="nf-btn-primary">' + esc(t('verifyBtn')) + '</button>' +
+          '</div>' +
+          '<div id="nf-captcha-err"></div>';
+
+        var inp = document.getElementById('nf-captcha-input');
+        var vBtn = document.getElementById('nf-captcha-verify');
+        var errBox = document.getElementById('nf-captcha-err');
+        if (inp) inp.focus();
+
+        function submitCaptcha() {
+          var val = Number(inp ? inp.value : NaN);
+          if (val !== captchaAnswer) {
+            if (errBox) errBox.innerHTML = '<div class="nf-error-text">' + esc(t('wrongCaptcha')) + '</div>';
+            return;
+          }
+          markEpisodeUnlocked(drama.id, ep);
+          closeUnlockModal();
+          onUnlocked();
+        }
+        if (vBtn) vBtn.addEventListener('click', submitCaptcha);
+        if (inp) inp.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') submitCaptcha();
+        });
+      }
+
+      renderStep1();
+      modal.classList.add('open');
+      modal.setAttribute('aria-hidden', 'false');
+    }
+
+    function renderDramaPage() {
+      var container = document.getElementById('nf-drama-app');
+      if (!container || !currentDrama) return;
+
+      var drama = currentDrama;
+      var episodes = drama.episodes || [];
+      var activeEp = episodes[activeEpIndex] || null;
+      var dTitle = getLocalizedField(drama, 'title', 'titleBn');
+      var dDesc = getLocalizedField(drama, 'description', 'descriptionBn');
+      var poster = safeUrl(drama.posterUrl) || safeUrl(drama.coverUrl);
+      var stText = drama.status === 'Completed' ? t('completed') : t('ongoing');
+
+      var stageHtml = '';
+      var activeEpTitle = activeEp ? (getLocalizedField(activeEp, 'title', 'titleBn') || ('Episode ' + activeEp.episodeNumber)) : '';
+      var activeUnlocked = activeEp ? isEpisodeUnlocked(drama.id, activeEp) : false;
+
+      if (!activeEp) {
+        stageHtml = '<div class="nf-locked-stage"><p style="color:#a1a1aa;">' + esc(t('noVideo')) + '</p></div>';
+      } else if (!activeUnlocked) {
+        stageHtml =
+          '<div class="nf-locked-stage">' +
+          '<div class="nf-lock-circle">' +
+          '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>' +
+          '</div>' +
+          '<h3 style="font-size:18px;color:#fff;">' + esc(t('lockedBannerTitle')) + '</h3>' +
+          '<p style="font-size:13px;color:#a1a1aa;max-width:360px;">' + esc(t('lockedBannerSub')) + '</p>' +
+          '<button type="button" class="nf-btn-primary" id="nf-stage-unlock-btn">' + esc(t('unlockNowBtn')) + '</button>' +
+          '</div>';
+      } else {
+        var resolved = resolveEmbedUrl(activeEp);
+        if (!resolved) {
+          stageHtml = '<div class="nf-locked-stage"><p style="color:#a1a1aa;">' + esc(t('noVideo')) + '</p></div>';
+        } else if (resolved.type === 'video') {
+          stageHtml = '<video src="' + esc(resolved.url) + '" controls="controls" autoplay="autoplay" playsinline="playsinline"></video>';
+        } else {
+          stageHtml = '<iframe src="' + esc(resolved.url) + '" allowfullscreen="allowfullscreen" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" loading="eager"></iframe>';
+        }
+      }
+
+      var epListHtml = episodes.map(function (ep, idx) {
+        var unlocked = isEpisodeUnlocked(drama.id, ep);
+        var cls = idx === activeEpIndex ? 'nf-ep-item active' : 'nf-ep-item';
+        var epTitle = getLocalizedField(ep, 'title', 'titleBn') || ('Episode ' + ep.episodeNumber);
+        var badge = ep.isFree
+          ? '<span class="nf-badge nf-badge-green">' + esc(t('free')) + '</span>'
+          : (unlocked
+              ? '<span class="nf-badge nf-badge-green">' + esc(t('unlocked')) + '</span>'
+              : '<span class="nf-badge nf-badge-amber">&#128274; ' + esc(t('locked')) + '</span>');
+        var dur = formatDuration(ep.durationSeconds);
+        return (
+          '<button type="button" class="' + cls + '" data-ep-idx="' + idx + '">' +
+          '<span class="nf-ep-num">' + esc(String(ep.episodeNumber || (idx + 1)).padStart(2, '0')) + '</span>' +
+          '<span class="nf-ep-meta">' +
+          '<div class="nf-ep-title">' + esc(epTitle) + '</div>' +
+          (dur ? '<div class="nf-ep-dur">' + esc(dur) + '</div>' : '') +
+          '</span>' +
+          badge +
+          '</button>'
+        );
+      }).join('');
+
+      container.innerHTML =
+        '<a class="nf-back-link" href="/">&#8592; ' + esc(t('backHome')) + '</a>' +
+        '<div class="nf-player-card">' +
+        '<div class="nf-player-stage">' + stageHtml + '</div>' +
+        '<div class="nf-player-info">' +
+        '<div>' +
+        '<div class="nf-now-playing">' + esc(activeEpTitle || dTitle) + '</div>' +
+        '<div class="nf-meta-row" style="margin-top:4px;">' +
+        '<span>' + esc(dTitle) + '</span>' +
+        (drama.category ? '<span>&#8226; ' + esc(drama.category) + '</span>' : '') +
+        '</div>' +
+        '</div>' +
+        '</div>' +
+        '</div>' +
+        '<div class="nf-detail-grid">' +
+        '<div class="nf-panel">' +
+        '<div class="nf-drama-header">' +
+        (poster ? '<img class="nf-drama-poster" src="' + esc(poster) + '" alt="' + esc(dTitle) + '" referrerpolicy="no-referrer"/>' : '') +
+        '<div>' +
+        '<h1 class="nf-drama-title">' + esc(dTitle) + '</h1>' +
+        '<div class="nf-meta-row">' +
+        '<span class="nf-badge">' + esc(drama.category || 'Drama') + '</span>' +
+        '<span class="nf-badge nf-badge-green">' + esc(stText) + '</span>' +
+        (drama.releaseYear ? '<span>' + esc(drama.releaseYear) + '</span>' : '') +
+        (drama.viewCount ? '<span>&#8226; ' + esc(formatViews(drama.viewCount)) + ' ' + esc(t('views')) + '</span>' : '') +
+        '</div>' +
+        '</div>' +
+        '</div>' +
+        (dDesc ? '<p class="nf-drama-desc">' + esc(dDesc) + '</p>' : '') +
+        '</div>' +
+        '<div class="nf-panel">' +
+        '<div class="nf-sec-head" style="margin-bottom:4px;">' +
+        '<h2 class="nf-sec-title" style="font-size:17px;">' + esc(t('episodes')) + '</h2>' +
+        '<span class="nf-sec-count">' + episodes.length + '</span>' +
+        '</div>' +
+        '<div class="nf-ep-list">' + epListHtml + '</div>' +
+        '</div>' +
+        '</div>';
+
+      container.querySelectorAll('.nf-ep-item').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var idx = Number(btn.getAttribute('data-ep-idx'));
+          var ep = episodes[idx];
+          if (!ep) return;
+          activeEpIndex = idx;
+          if (!isEpisodeUnlocked(drama.id, ep)) {
+            renderDramaPage();
+            openUnlockModal(drama, ep, function () { renderDramaPage(); });
+          } else {
+            renderDramaPage();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        });
+      });
+
+      var unlockBtn = document.getElementById('nf-stage-unlock-btn');
+      if (unlockBtn && activeEp) {
+        unlockBtn.addEventListener('click', function () {
+          openUnlockModal(drama, activeEp, function () { renderDramaPage(); });
+        });
+      }
+    }
+
+    function initSinglePost() {
+      var bodyEl = document.getElementById('nf-single-post-body');
+      var titleEl = document.getElementById('nf-single-post-title');
+      var dramaApp = document.getElementById('nf-drama-app');
+      var mobileSearch = document.getElementById('nf-mobile-search-box');
+      if (mobileSearch) mobileSearch.style.display = 'none';
+      if (!bodyEl || !dramaApp) return;
+
+      var parsed = parseDramaFromHtml(bodyEl.innerHTML);
+      if (!parsed) {
+        // Fallback for regular blog posts/pages (About, Privacy, etc.)
+        dramaApp.style.display = 'block';
+        dramaApp.innerHTML =
+          '<a class="nf-back-link" href="/">&#8592; ' + esc(t('backHome')) + '</a>' +
+          '<div class="nf-standard-article">' +
+          '<h1>' + esc(titleEl ? titleEl.textContent : '') + '</h1>' +
+          bodyEl.innerHTML +
+          '</div>';
+        return;
+      }
+
+      parsed.id = parsed.id || parsed.slug || 'drama';
+      parsed.episodes = Array.isArray(parsed.episodes) ? parsed.episodes.slice().sort(function (a, b) {
+        return (Number(a.episodeNumber) || 0) - (Number(b.episodeNumber) || 0);
+      }) : [];
+      currentDrama = parsed;
+      activeEpIndex = 0;
+      dramaApp.style.display = 'block';
+      renderDramaPage();
+    }
+
+    /* ================= BOOTSTRAP ================= */
+    applyStaticTranslations();
+    loadMonetag();
+
+    var langBtn = document.getElementById('nf-lang-toggle');
+    if (langBtn) {
+      langBtn.addEventListener('click', function () {
+        lang = lang === 'en' ? 'bn' : (lang === 'bn' ? 'hi' : 'en');
+        localStorage.setItem('nf_lang', lang);
+        applyStaticTranslations();
+        if (currentDrama) renderDramaPage();
+        else renderHome();
+      });
+    }
+
+    var closeBtn = document.getElementById('nf-modal-close');
+    if (closeBtn) closeBtn.addEventListener('click', closeUnlockModal);
+    var modalBackdrop = document.getElementById('nf-unlock-modal');
+    if (modalBackdrop) {
+      modalBackdrop.addEventListener('click', function (e) {
+        if (e.target === modalBackdrop) closeUnlockModal();
+      });
+    }
+
+    if (document.getElementById('nf-single-post-source')) {
+      initSinglePost();
+    } else {
+      initHome();
+    }
+  })();
+  //]]>
+  </script>
+</body>
+</html>
