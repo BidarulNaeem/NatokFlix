@@ -2,6 +2,8 @@ import type { Timestamp } from 'firebase/firestore';
 
 export type Language = 'en' | 'bn' | 'hi';
 
+export type DubbingLanguage = 'en' | 'bn' | 'hi';
+
 export type DramaStatus = 'Ongoing' | 'Completed';
 
 export interface Drama {
@@ -12,6 +14,7 @@ export interface Drama {
   description: string;
   descriptionBn?: string;
   category: string;
+  dubbingLanguage?: DubbingLanguage;
   posterUrl: string;
   coverUrl: string;
   releaseYear: number;

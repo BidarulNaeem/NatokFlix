@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Clapperboard,
   Eye,
+  Headphones,
   Play,
   Search,
 } from 'lucide-react';
@@ -13,9 +14,9 @@ import { DramaCard } from '../components/DramaCard';
 import { LanguageSelector } from '../components/LanguageSelector';
 import { useApp } from '../contexts/AppContext';
 import { fetchPublishedDramas } from '../lib/firestoreService';
-import { t } from '../lib/i18n';
+import { getDubbingLabel, t } from '../lib/i18n';
 import { formatViewCount } from '../lib/validation';
-import type { Drama } from '../types/drama';
+import type { Drama, DubbingLanguage } from '../types/drama';
 
 const HERO_FALLBACK_IMAGE = '/src/assets/images/hero_cinema_backdrop_1797170531642.jpg';
 
@@ -28,6 +29,7 @@ export function HomePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [selectedDubbing, setSelectedDubbing] = useState<'All' | DubbingLanguage>('All');
   const [quickSearch, setQuickSearch] = useState('');
 
   // Top Hero Drama Slider state
@@ -112,15 +114,30 @@ export function HomePage() {
     return () => window.clearInterval(timer);
   }, [isSliderPaused, sliderDramas.length]);
 
+  const dubbingCounts = useMemo(() => {
+    const counts = { All: dramas.length, en: 0, bn: 0, hi: 0 };
+    dramas.forEach((d) => {
+      if (d.dubbingLanguage === 'en') counts.en += 1;
+      else if (d.dubbingLanguage === 'bn') counts.bn += 1;
+      else if (d.dubbingLanguage === 'hi') counts.hi += 1;
+    });
+    return counts;
+  }, [dramas]);
+
+  const dubFilteredDramas = useMemo(() => {
+    if (selectedDubbing === 'All') return dramas;
+    return dramas.filter((d) => d.dubbingLanguage === selectedDubbing);
+  }, [dramas, selectedDubbing]);
+
   const trendingDramas = useMemo(
-    () => dramas.filter((d) => d.isTrending).slice(0, 8),
-    [dramas],
+    () => dubFilteredDramas.filter((d) => d.isTrending).slice(0, 8),
+    [dubFilteredDramas],
   );
 
   const filteredCategoryDramas = useMemo(() => {
-    if (selectedCategory === 'All') return dramas.slice(0, 8);
-    return dramas.filter((d) => d.category === selectedCategory).slice(0, 8);
-  }, [dramas, selectedCategory]);
+    if (selectedCategory === 'All') return dubFilteredDramas.slice(0, 8);
+    return dubFilteredDramas.filter((d) => d.category === selectedCategory).slice(0, 8);
+  }, [dubFilteredDramas, selectedCategory]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -224,6 +241,15 @@ export function HomePage() {
                       <div className="max-w-2xl space-y-4">
                         <p className="text-xs sm:text-sm font-medium text-rose-400 tracking-wide flex flex-wrap items-center gap-2">
                           <span>{drama.category}</span>
+                          {drama.dubbingLanguage && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/10 border border-white/15 text-white text-xs font-semibold">
+                                <Headphones className="w-3 h-3 text-rose-400" />
+                                <span>{getDubbingLabel(language, drama.dubbingLanguage)}</span>
+                              </span>
+                            </>
+                          )}
                           <span aria-hidden="true">·</span>
                           <span className="tabular-nums">{drama.releaseYear}</span>
                           <span aria-hidden="true">·</span>
@@ -319,7 +345,71 @@ export function HomePage() {
         )}
       </section>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12 mt-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 mt-8">
+        {/* Prominent Dubbing Language Filter Bar */}
+        <section
+          aria-label={t(language, 'dubbingHeading')}
+          className="rounded-2xl bg-[#141418] border border-white/10 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+        >
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
+              <Headphones className="w-5 h-5 text-rose-400" />
+            </div>
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-white">
+                {t(language, 'dubbingHeading')}
+              </h2>
+              <p className="text-xs text-zinc-400">{t(language, 'dubbingSub')}</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+            {(
+              [
+                { value: 'All', label: t(language, 'allDubbing'), count: dubbingCounts.All },
+                { value: 'en', label: t(language, 'dubEn'), count: dubbingCounts.en },
+                { value: 'bn', label: t(language, 'dubBn'), count: dubbingCounts.bn },
+                { value: 'hi', label: t(language, 'dubHi'), count: dubbingCounts.hi },
+              ] as const
+            ).map((opt) => {
+              const active = selectedDubbing === opt.value;
+              const activeStyle =
+                opt.value === 'en'
+                  ? 'bg-sky-600 border-sky-400/60 text-white'
+                  : opt.value === 'bn'
+                    ? 'bg-emerald-600 border-emerald-400/60 text-white'
+                    : opt.value === 'hi'
+                      ? 'bg-amber-500 border-amber-300/70 text-zinc-950'
+                      : 'bg-rose-600 border-rose-400/60 text-white';
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setSelectedDubbing(opt.value)}
+                  className={`min-h-[40px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
+                    active
+                      ? activeStyle
+                      : 'bg-[#09090B] border-white/10 text-zinc-300 hover:text-white hover:border-white/25'
+                  }`}
+                >
+                  <span>{opt.label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono-tabular ${
+                      active
+                        ? opt.value === 'hi'
+                          ? 'bg-black/15 text-zinc-950'
+                          : 'bg-black/25 text-white'
+                        : 'bg-white/5 text-zinc-400'
+                    }`}
+                  >
+                    {opt.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
         {/* Quick Search Bar */}
         <form onSubmit={handleSearchSubmit} className="max-w-2xl">
           <div className="relative flex items-center">
@@ -431,32 +521,46 @@ export function HomePage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-                {filteredCategoryDramas.map((drama) => (
-                  <DramaCard key={drama.id} drama={drama} />
-                ))}
-              </div>
+              {filteredCategoryDramas.length === 0 ? (
+                <div className="rounded-2xl bg-[#141418] border border-white/10 p-8 text-center text-sm text-zinc-400">
+                  {t(language, 'noDubbingResults')}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+                  {filteredCategoryDramas.map((drama) => (
+                    <DramaCard key={drama.id} drama={drama} />
+                  ))}
+                </div>
+              )}
             </section>
 
             {/* Latest Dramas */}
             <section className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <h2 className="text-xl sm:text-2xl font-bold text-white">
-                  {t(language, 'latestDramas')}
+                  {selectedDubbing === 'All'
+                    ? t(language, 'latestDramas')
+                    : `${getDubbingLabel(language, selectedDubbing)}`}
                 </h2>
                 <Link
-                  to="/dramas"
+                  to={selectedDubbing === 'All' ? '/dramas' : `/dramas?dub=${selectedDubbing}`}
                   className="text-xs sm:text-sm font-medium text-zinc-400 hover:text-white inline-flex items-center gap-1 transition-colors"
                 >
                   <span>{t(language, 'allDramas')}</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-                {dramas.slice(0, 8).map((drama) => (
-                  <DramaCard key={drama.id} drama={drama} />
-                ))}
-              </div>
+              {dubFilteredDramas.length === 0 ? (
+                <div className="rounded-2xl bg-[#141418] border border-white/10 p-8 text-center text-sm text-zinc-400">
+                  {t(language, 'noDubbingResults')}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+                  {dubFilteredDramas.slice(0, 8).map((drama) => (
+                    <DramaCard key={drama.id} drama={drama} />
+                  ))}
+                </div>
+              )}
             </section>
           </>
         )}

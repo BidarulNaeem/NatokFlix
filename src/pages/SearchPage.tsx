@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Search as SearchIcon } from 'lucide-react';
+import { Headphones, Search as SearchIcon } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { DramaCard } from '../components/DramaCard';
 import { useApp } from '../contexts/AppContext';
 import { fetchPublishedDramas } from '../lib/firestoreService';
-import { t } from '../lib/i18n';
-import type { Drama } from '../types/drama';
+import { getDubbingLabel, t } from '../lib/i18n';
+import type { Drama, DubbingLanguage } from '../types/drama';
 
 export function SearchPage() {
   const { language } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQuery = searchParams.get('q') || '';
   const [queryText, setQueryText] = useState(initialQuery);
+  const [dubbing, setDubbing] = useState<'All' | DubbingLanguage>('All');
   const [dramas, setDramas] = useState<Drama[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -50,16 +51,20 @@ export function SearchPage() {
 
   const results = useMemo(() => {
     const q = queryText.trim().toLowerCase();
-    if (!q) return dramas;
-    return dramas.filter(
-      (d) =>
+    return dramas.filter((d) => {
+      if (dubbing !== 'All' && d.dubbingLanguage !== dubbing) return false;
+      if (!q) return true;
+      const dubText = d.dubbingLanguage ? getDubbingLabel(language, d.dubbingLanguage) : '';
+      return (
         d.title.toLowerCase().includes(q) ||
         (d.titleBn || '').toLowerCase().includes(q) ||
         d.category.toLowerCase().includes(q) ||
         d.description.toLowerCase().includes(q) ||
-        (d.descriptionBn || '').toLowerCase().includes(q),
-    );
-  }, [dramas, queryText]);
+        (d.descriptionBn || '').toLowerCase().includes(q) ||
+        dubText.toLowerCase().includes(q)
+      );
+    });
+  }, [dramas, dubbing, language, queryText]);
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6 min-h-[75vh]">
@@ -75,6 +80,32 @@ export function SearchPage() {
             placeholder={t(language, 'searchPlaceholder')}
             className="w-full min-h-[48px] pl-11 pr-4 py-3 rounded-xl bg-[#141418] border border-white/10 text-sm sm:text-base text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-rose-500"
           />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-[#141418] border border-white/10 w-fit">
+          <span className="inline-flex items-center px-2 text-rose-400">
+            <Headphones className="w-3.5 h-3.5" />
+          </span>
+          {(
+            [
+              { value: 'All', label: t(language, 'allDubbing') },
+              { value: 'en', label: t(language, 'dubEn') },
+              { value: 'bn', label: t(language, 'dubBn') },
+              { value: 'hi', label: t(language, 'dubHi') },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => setDubbing(opt.value)}
+              className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                dubbing === opt.value
+                  ? 'bg-rose-600 text-white'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
       </div>
 

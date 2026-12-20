@@ -74,7 +74,7 @@ service cloud.firestore {
           'createdBy', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'title', 'titleBn', 'slug', 'description', 'descriptionBn', 'category',
+          'title', 'titleBn', 'slug', 'description', 'descriptionBn', 'category', 'dubbingLanguage',
           'posterUrl', 'coverUrl', 'releaseYear', 'releaseInfo', 'status', 'totalEpisodes',
           'viewCount', 'isTrending', 'isFeatured', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
         ]) &&
@@ -84,6 +84,7 @@ service cloud.firestore {
         data.description is string && data.description.size() >= 1 && data.description.size() <= 2500 &&
         (!('descriptionBn' in data) || (data.descriptionBn is string && data.descriptionBn.size() <= 2500)) &&
         data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        (!('dubbingLanguage' in data) || (data.dubbingLanguage in ['en', 'bn', 'hi'])) &&
         isValidUrlString(data.posterUrl, 1000) &&
         isValidUrlString(data.coverUrl, 1000) &&
         data.releaseYear is int && data.releaseYear >= 1980 && data.releaseYear <= 2100 &&
@@ -232,7 +233,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         isValidTimestamp(incoming().updatedAt) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'title', 'titleBn', 'slug', 'description', 'descriptionBn', 'category',
+          'title', 'titleBn', 'slug', 'description', 'descriptionBn', 'category', 'dubbingLanguage',
           'posterUrl', 'coverUrl', 'releaseYear', 'releaseInfo', 'status', 'totalEpisodes',
           'viewCount', 'isTrending', 'isFeatured', 'isPublished', 'updatedAt'
         ]);

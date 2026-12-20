@@ -83,10 +83,15 @@ function toMillis(ts?: Timestamp | Date | null): number {
 }
 
 function normalizeDrama(d: Drama): Drama {
+  const dub =
+    d.dubbingLanguage === 'en' || d.dubbingLanguage === 'bn' || d.dubbingLanguage === 'hi'
+      ? d.dubbingLanguage
+      : undefined;
   return {
     ...d,
     titleBn: d.titleBn || '',
     descriptionBn: d.descriptionBn || '',
+    dubbingLanguage: dub,
     releaseInfo: d.releaseInfo || '',
     status: d.status === 'Completed' ? 'Completed' : 'Ongoing',
     viewCount: normalizeViewCount(d.viewCount),
@@ -568,6 +573,10 @@ export async function saveDramaAdmin(
     Math.max(0, Math.floor(Number(input.totalEpisodes) || 0)),
   );
   const cleanViewCount = normalizeViewCount(input.viewCount);
+  const cleanDubbing =
+    input.dubbingLanguage === 'en' || input.dubbingLanguage === 'bn' || input.dubbingLanguage === 'hi'
+      ? input.dubbingLanguage
+      : undefined;
   const cleanIsTrending = Boolean(input.isTrending);
   const cleanIsFeatured = Boolean(input.isFeatured);
   const cleanIsPublished = Boolean(input.isPublished);
@@ -586,27 +595,29 @@ export async function saveDramaAdmin(
     const existingSnap = await withFirestoreRetry(() => getDoc(dramaRef));
     if (existingSnap.exists()) {
       const prev = existingSnap.data() as Partial<Drama>;
-      await withFirestoreRetry(() =>
-        updateDoc(dramaRef, {
-          title: cleanTitle,
-          titleBn: cleanTitleBn,
-          slug: cleanSlug,
-          description: cleanDescription,
-          descriptionBn: cleanDescriptionBn,
-          category: cleanCategory,
-          posterUrl: cleanPosterUrl,
-          coverUrl: cleanCoverUrl,
-          releaseYear: cleanReleaseYear,
-          releaseInfo: cleanReleaseInfo,
-          status: cleanStatus,
-          totalEpisodes: cleanTotalEpisodes,
-          viewCount: cleanViewCount,
-          isTrending: cleanIsTrending,
-          isFeatured: cleanIsFeatured,
-          isPublished: cleanIsPublished,
-          updatedAt: serverTimestamp(),
-        }),
-      );
+      const updatePayload: Record<string, unknown> = {
+        title: cleanTitle,
+        titleBn: cleanTitleBn,
+        slug: cleanSlug,
+        description: cleanDescription,
+        descriptionBn: cleanDescriptionBn,
+        category: cleanCategory,
+        posterUrl: cleanPosterUrl,
+        coverUrl: cleanCoverUrl,
+        releaseYear: cleanReleaseYear,
+        releaseInfo: cleanReleaseInfo,
+        status: cleanStatus,
+        totalEpisodes: cleanTotalEpisodes,
+        viewCount: cleanViewCount,
+        isTrending: cleanIsTrending,
+        isFeatured: cleanIsFeatured,
+        isPublished: cleanIsPublished,
+        updatedAt: serverTimestamp(),
+      };
+      if (cleanDubbing) {
+        updatePayload.dubbingLanguage = cleanDubbing;
+      }
+      await withFirestoreRetry(() => updateDoc(dramaRef, updatePayload));
 
       // Keep linked episode dramaTitle / dramaPosterUrl synchronized if modified
       if (prev.title !== cleanTitle || prev.posterUrl !== cleanPosterUrl) {
@@ -628,29 +639,31 @@ export async function saveDramaAdmin(
         }
       }
     } else {
-      await withFirestoreRetry(() =>
-        setDoc(dramaRef, {
-          title: cleanTitle,
-          titleBn: cleanTitleBn,
-          slug: cleanSlug,
-          description: cleanDescription,
-          descriptionBn: cleanDescriptionBn,
-          category: cleanCategory,
-          posterUrl: cleanPosterUrl,
-          coverUrl: cleanCoverUrl,
-          releaseYear: cleanReleaseYear,
-          releaseInfo: cleanReleaseInfo,
-          status: cleanStatus,
-          totalEpisodes: cleanTotalEpisodes,
-          viewCount: cleanViewCount,
-          isTrending: cleanIsTrending,
-          isFeatured: cleanIsFeatured,
-          isPublished: cleanIsPublished,
-          createdBy: adminUser.uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        }),
-      );
+      const createPayload: Record<string, unknown> = {
+        title: cleanTitle,
+        titleBn: cleanTitleBn,
+        slug: cleanSlug,
+        description: cleanDescription,
+        descriptionBn: cleanDescriptionBn,
+        category: cleanCategory,
+        posterUrl: cleanPosterUrl,
+        coverUrl: cleanCoverUrl,
+        releaseYear: cleanReleaseYear,
+        releaseInfo: cleanReleaseInfo,
+        status: cleanStatus,
+        totalEpisodes: cleanTotalEpisodes,
+        viewCount: cleanViewCount,
+        isTrending: cleanIsTrending,
+        isFeatured: cleanIsFeatured,
+        isPublished: cleanIsPublished,
+        createdBy: adminUser.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (cleanDubbing) {
+        createPayload.dubbingLanguage = cleanDubbing;
+      }
+      await withFirestoreRetry(() => setDoc(dramaRef, createPayload));
     }
 
     // Readback verification from Firestore server
@@ -1436,6 +1449,9 @@ function buildDramaPayloadForImport(
     out.descriptionBn = raw.descriptionBn.slice(0, SCHEMA_LIMITS.DESCRIPTION_MAX);
   }
   if (typeof raw.releaseInfo === 'string') out.releaseInfo = raw.releaseInfo.slice(0, 120);
+  if (raw.dubbingLanguage === 'en' || raw.dubbingLanguage === 'bn' || raw.dubbingLanguage === 'hi') {
+    out.dubbingLanguage = raw.dubbingLanguage;
+  }
   if (raw.status === 'Ongoing' || raw.status === 'Completed') out.status = raw.status;
   if (typeof raw.viewCount === 'number' && Number.isFinite(raw.viewCount)) {
     out.viewCount = normalizeViewCount(raw.viewCount);

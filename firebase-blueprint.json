@@ -67,6 +67,11 @@
           "minLength": 1,
           "maxLength": 60
         },
+        "dubbingLanguage": {
+          "type": "string",
+          "enum": ["en", "bn", "hi"],
+          "description": "Audio dubbing language for the drama series."
+        },
         "posterUrl": {
           "type": "string",
           "minLength": 1,

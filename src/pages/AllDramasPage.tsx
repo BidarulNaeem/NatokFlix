@@ -1,18 +1,25 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Film } from 'lucide-react';
+import { Film, Headphones } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { DramaCard } from '../components/DramaCard';
 import { useApp } from '../contexts/AppContext';
 import { fetchPublishedDramas } from '../lib/firestoreService';
 import { t } from '../lib/i18n';
-import type { Drama } from '../types/drama';
+import type { Drama, DubbingLanguage } from '../types/drama';
 
 export function AllDramasPage() {
   const { language, settings } = useApp();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialDub = searchParams.get('dub');
+  const validInitialDub: 'All' | DubbingLanguage =
+    initialDub === 'en' || initialDub === 'bn' || initialDub === 'hi' ? initialDub : 'All';
+
   const [dramas, setDramas] = useState<Drama[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [category, setCategory] = useState('All');
+  const [dubbing, setDubbing] = useState<'All' | DubbingLanguage>(validInitialDub);
   const [sortBy, setSortBy] = useState<'latest' | 'trending' | 'az'>('latest');
 
   useEffect(() => {
@@ -37,9 +44,22 @@ export function AllDramasPage() {
     };
   }, [reloadNonce]);
 
+  const handleSelectDubbing = (next: 'All' | DubbingLanguage) => {
+    setDubbing(next);
+    if (next === 'All') {
+      searchParams.delete('dub');
+      setSearchParams(searchParams, { replace: true });
+    } else {
+      setSearchParams({ dub: next }, { replace: true });
+    }
+  };
+
   const visibleDramas = useMemo(() => {
-    const filtered =
-      category === 'All' ? dramas : dramas.filter((d) => d.category === category);
+    const filtered = dramas.filter((d) => {
+      if (category !== 'All' && d.category !== category) return false;
+      if (dubbing !== 'All' && d.dubbingLanguage !== dubbing) return false;
+      return true;
+    });
     if (sortBy === 'trending') {
       return [...filtered].sort((a, b) => Number(b.isTrending) - Number(a.isTrending));
     }
@@ -47,7 +67,7 @@ export function AllDramasPage() {
       return [...filtered].sort((a, b) => a.title.localeCompare(b.title));
     }
     return filtered;
-  }, [category, dramas, sortBy]);
+  }, [category, dramas, dubbing, sortBy]);
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6 min-h-[75vh]">
@@ -75,28 +95,66 @@ export function AllDramasPage() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-[#141418] border border-white/10 w-fit">
-        <button
-          type="button"
-          onClick={() => setCategory('All')}
-          className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
-            category === 'All' ? 'bg-rose-600 text-white' : 'text-zinc-400 hover:text-white'
-          }`}
-        >
-          {t(language, 'allCategories')}
-        </button>
-        {settings.categories.map((cat) => (
+      <div className="flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-3">
+        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-[#141418] border border-white/10">
+          <span className="inline-flex items-center gap-1 px-2 text-xs text-rose-400 font-semibold">
+            <Headphones className="w-3.5 h-3.5" />
+          </span>
+          {(
+            [
+              { value: 'All', label: t(language, 'allDubbing') },
+              { value: 'en', label: t(language, 'dubEn') },
+              { value: 'bn', label: t(language, 'dubBn') },
+              { value: 'hi', label: t(language, 'dubHi') },
+            ] as const
+          ).map((opt) => {
+            const active = dubbing === opt.value;
+            const activeStyle =
+              opt.value === 'en'
+                ? 'bg-sky-600 text-white'
+                : opt.value === 'bn'
+                  ? 'bg-emerald-600 text-white'
+                  : opt.value === 'hi'
+                    ? 'bg-amber-500 text-zinc-950'
+                    : 'bg-rose-600 text-white';
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => handleSelectDubbing(opt.value)}
+                className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                  active ? activeStyle : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-[#141418] border border-white/10 w-fit">
           <button
-            key={cat}
             type="button"
-            onClick={() => setCategory(cat)}
+            onClick={() => setCategory('All')}
             className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
-              category === cat ? 'bg-rose-600 text-white' : 'text-zinc-400 hover:text-white'
+              category === 'All' ? 'bg-rose-600 text-white' : 'text-zinc-400 hover:text-white'
             }`}
           >
-            {cat}
+            {t(language, 'allCategories')}
           </button>
-        ))}
+          {settings.categories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategory(cat)}
+              className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                category === cat ? 'bg-rose-600 text-white' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
       </div>
 
       {loading ? (

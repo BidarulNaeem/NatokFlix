@@ -133,6 +133,14 @@
           </select>
         </div>
         <div>
+          <label>Dubbing Language (ডাবিং ভাষা) *</label>
+          <select id="dubbingLanguage">
+            <option value="bn">Bengali Dub (বাংলা ডাব)</option>
+            <option value="hi">Hindi Dub (হিন্দি ডাব)</option>
+            <option value="en">English Dub (ইংরেজি ডাব)</option>
+          </select>
+        </div>
+        <div>
           <label>Status</label>
           <select id="status">
             <option value="Ongoing">Ongoing</option>
@@ -297,6 +305,7 @@
         description: document.getElementById('description').value.trim(),
         descriptionBn: document.getElementById('descriptionBn').value.trim(),
         category: document.getElementById('category').value,
+        dubbingLanguage: document.getElementById('dubbingLanguage').value,
         posterUrl,
         coverUrl: document.getElementById('coverUrl').value.trim() || posterUrl,
         releaseYear: Number(document.getElementById('releaseYear').value) || 2026,

@@ -29,7 +29,7 @@ import {
   slugify,
   VIEW_COUNT_MAX,
 } from '../../lib/validation';
-import type { AdCampaign, Drama, DramaStatus, Episode } from '../../types/drama';
+import type { AdCampaign, Drama, DramaStatus, DubbingLanguage, Episode } from '../../types/drama';
 import { DramaEpisodesManager } from './DramaEpisodesManager';
 
 interface DramaFormState {
@@ -41,6 +41,7 @@ interface DramaFormState {
   description: string;
   descriptionBn: string;
   category: string;
+  dubbingLanguage: DubbingLanguage | '';
   posterUrl: string;
   coverUrl: string;
   releaseYear: number;
@@ -61,6 +62,7 @@ const emptyDramaForm = (defaultCategory: string): DramaFormState => ({
   description: '',
   descriptionBn: '',
   category: defaultCategory,
+  dubbingLanguage: 'bn',
   posterUrl: '/src/assets/images/drama_poster_monsoon_1797170531356.jpg',
   coverUrl: '/src/assets/images/hero_cinema_backdrop_1797170531642.jpg',
   releaseYear: new Date().getFullYear(),
@@ -120,6 +122,7 @@ export function AdminDramasPanel({
 
   const [searchText, setSearchText] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
+  const [dubbingFilter, setDubbingFilter] = useState<'All' | DubbingLanguage | 'unset'>('All');
   const [statusFilter, setStatusFilter] = useState<'All' | DramaStatus>('All');
   const [publishFilter, setPublishFilter] = useState<'All' | 'Published' | 'Draft'>('All');
 
@@ -149,6 +152,7 @@ export function AdminDramasPanel({
       description: d.description,
       descriptionBn: d.descriptionBn || '',
       category: d.category,
+      dubbingLanguage: d.dubbingLanguage || '',
       posterUrl: d.posterUrl,
       coverUrl: d.coverUrl,
       releaseYear: d.releaseYear,
@@ -222,6 +226,7 @@ export function AdminDramasPanel({
           description: editing.description,
           descriptionBn: editing.descriptionBn,
           category: editing.category,
+          dubbingLanguage: editing.dubbingLanguage || undefined,
           posterUrl: editing.posterUrl,
           coverUrl: editing.coverUrl,
           releaseYear: editing.releaseYear,
@@ -301,6 +306,10 @@ export function AdminDramasPanel({
     const q = searchText.trim().toLowerCase();
     return dramas.filter((d) => {
       if (categoryFilter !== 'All' && d.category !== categoryFilter) return false;
+      if (dubbingFilter === 'unset' && d.dubbingLanguage) return false;
+      if (dubbingFilter !== 'All' && dubbingFilter !== 'unset' && d.dubbingLanguage !== dubbingFilter) {
+        return false;
+      }
       const dStatus: DramaStatus = d.status === 'Completed' ? 'Completed' : 'Ongoing';
       if (statusFilter !== 'All' && dStatus !== statusFilter) return false;
       if (publishFilter === 'Published' && !d.isPublished) return false;
@@ -312,7 +321,7 @@ export function AdminDramasPanel({
         d.category.toLowerCase().includes(q)
       );
     });
-  }, [dramas, searchText, categoryFilter, statusFilter, publishFilter]);
+  }, [dramas, searchText, categoryFilter, dubbingFilter, statusFilter, publishFilter]);
 
   if (selectedDrama) {
     return (
@@ -392,6 +401,21 @@ export function AdminDramasPanel({
                 {cat}
               </option>
             ))}
+          </select>
+
+          <select
+            aria-label="Filter by dubbing language"
+            value={dubbingFilter}
+            onChange={(e) =>
+              setDubbingFilter(e.target.value as 'All' | DubbingLanguage | 'unset')
+            }
+            className="min-h-[40px] px-3 py-2 rounded-xl bg-[#141418] border border-white/10 text-xs sm:text-sm text-zinc-200"
+          >
+            <option value="All">All Dubbing</option>
+            <option value="en">English Dub</option>
+            <option value="bn">বাংলা ডাব (Bengali)</option>
+            <option value="hi">हिन्दी डब (Hindi)</option>
+            <option value="unset">Not Tagged</option>
           </select>
 
           <select
@@ -489,7 +513,18 @@ export function AdminDramasPanel({
                     </td>
                     <td className="py-3 px-4 text-zinc-300 whitespace-nowrap">
                       <p>{d.category}</p>
-                      <p className="text-xs text-zinc-500 font-mono-tabular">{d.releaseYear}</p>
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        <p className="text-xs text-zinc-500 font-mono-tabular">{d.releaseYear}</p>
+                        {d.dubbingLanguage && (
+                          <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 text-[10px] font-semibold text-rose-300">
+                            {d.dubbingLanguage === 'bn'
+                              ? 'বাংলা ডাব'
+                              : d.dubbingLanguage === 'hi'
+                                ? 'हिन्दी'
+                                : 'EN DUB'}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       <span
@@ -647,6 +682,25 @@ export function AdminDramasPanel({
                       {cat}
                     </option>
                   ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1.5 text-xs text-zinc-300">
+                <span>Dubbing Language (ডাবিং ভাষা)</span>
+                <select
+                  value={editing.dubbingLanguage}
+                  onChange={(e) =>
+                    setEditing({
+                      ...editing,
+                      dubbingLanguage: e.target.value as DubbingLanguage | '',
+                    })
+                  }
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#09090B] border border-white/10 text-sm text-white"
+                >
+                  <option value="en">English Dub (ইংরেজি ডাব)</option>
+                  <option value="bn">Bengali Dub (বাংলা ডাব)</option>
+                  <option value="hi">Hindi Dub (হিন্দি ডাব)</option>
+                  <option value="">Not specified</option>
                 </select>
               </label>
 

@@ -54,6 +54,16 @@ const translations = {
     loadingVideoPlayer: 'Loading Blogger post...',
     bloggerFallbackDesc:
       'This Blogger post cannot be displayed inside an embedded frame. Open the original Blogger post below.',
+    dubbingHeading: 'Choose Dubbing Language',
+    dubbingSub: 'Filter dramas by audio dubbing',
+    allDubbing: 'All Dubbing',
+    dubEn: 'English Dub',
+    dubBn: 'Bangla Dub',
+    dubHi: 'Hindi Dub',
+    dubBadgeEn: 'EN DUB',
+    dubBadgeBn: 'BN DUB',
+    dubBadgeHi: 'HI DUB',
+    noDubbingResults: 'No dramas found for this dubbing language yet.',
     footerRights: 'All rights reserved.',
   },
   bn: {
@@ -103,6 +113,16 @@ const translations = {
     loadingVideoPlayer: 'ব্লগার পোস্ট লোড হচ্ছে...',
     bloggerFallbackDesc:
       'এই ব্লগার পোস্টটি এম্বেড ফ্রেমে প্রদর্শন করা যাচ্ছে না। নিচের বাটনে ক্লিক করে সরাসরি ব্লগার পোস্টটি দেখুন।',
+    dubbingHeading: 'ডাবিং ভাষা বেছে নিন',
+    dubbingSub: 'পছন্দের ভাষার ডাবিং নাটক ফিল্টার করুন',
+    allDubbing: 'সব ডাবিং',
+    dubEn: 'ইংরেজি ডাব',
+    dubBn: 'বাংলা ডাব',
+    dubHi: 'হিন্দি ডাব',
+    dubBadgeEn: 'EN DUB',
+    dubBadgeBn: 'বাংলা ডাব',
+    dubBadgeHi: 'হিন্দি ডাব',
+    noDubbingResults: 'এই ডাবিং ভাষায় এখনও কোনো নাটক যুক্ত হয়নি।',
     footerRights: 'সর্বস্বত্ব সংরক্ষিত।',
   },
   hi: {
@@ -152,6 +172,16 @@ const translations = {
     loadingVideoPlayer: 'ब्लॉगर पोस्ट लोड हो रहा है...',
     bloggerFallbackDesc:
       'यह ब्लॉगर पोस्ट एम्बेडेड फ्रेम में नहीं दिखाया जा सकता। नीचे क्लिक करके सीधे ब्लॉगर पर देखें।',
+    dubbingHeading: 'डबिंग भाषा चुनें',
+    dubbingSub: 'अपनी पसंदीदा भाषा में ड्रामा फ़िल्टर करें',
+    allDubbing: 'सभी डबिंग',
+    dubEn: 'अंग्रेज़ी डब',
+    dubBn: 'बांग्ला डब',
+    dubHi: 'हिन्दी डब',
+    dubBadgeEn: 'EN DUB',
+    dubBadgeBn: 'बांग्ला डब',
+    dubBadgeHi: 'हिन्दी डब',
+    noDubbingResults: 'इस डबिंग भाषा में अभी कोई ड्रामा उपलब्ध नहीं है।',
     footerRights: 'सर्वाधिकार सुरक्षित।',
   },
 } as const;
@@ -160,4 +190,18 @@ export type TranslationKey = keyof typeof translations.en;
 
 export function t(lang: Language, key: TranslationKey): string {
   return translations[lang]?.[key] || translations.en[key];
+}
+
+export function getDubbingLabel(uiLang: Language, dubLang?: 'en' | 'bn' | 'hi'): string {
+  if (dubLang === 'en') return t(uiLang, 'dubEn');
+  if (dubLang === 'bn') return t(uiLang, 'dubBn');
+  if (dubLang === 'hi') return t(uiLang, 'dubHi');
+  return '';
+}
+
+export function getDubbingBadge(uiLang: Language, dubLang?: 'en' | 'bn' | 'hi'): string {
+  if (dubLang === 'en') return t(uiLang, 'dubBadgeEn');
+  if (dubLang === 'bn') return t(uiLang, 'dubBadgeBn');
+  if (dubLang === 'hi') return t(uiLang, 'dubBadgeHi');
+  return '';
 }

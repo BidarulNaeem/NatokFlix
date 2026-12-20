@@ -1,10 +1,16 @@
 import { useState } from 'react';
-import { Eye, Film, Play } from 'lucide-react';
+import { Eye, Film, Headphones, Play } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../contexts/AppContext';
-import { t } from '../lib/i18n';
+import { getDubbingBadge, t } from '../lib/i18n';
 import { formatViewCount } from '../lib/validation';
 import type { Drama } from '../types/drama';
+
+const DUB_BADGE_STYLES: Record<'en' | 'bn' | 'hi', string> = {
+  en: 'bg-sky-500/90 text-white border-sky-300/40',
+  bn: 'bg-emerald-600/90 text-white border-emerald-300/40',
+  hi: 'bg-amber-500/90 text-zinc-950 border-amber-200/50',
+};
 
 export function DramaCard({ drama }: { drama: Drama }) {
   const { language } = useApp();
@@ -12,6 +18,9 @@ export function DramaCard({ drama }: { drama: Drama }) {
 
   const displayTitle =
     language === 'bn' && drama.titleBn ? drama.titleBn : drama.title;
+  const dubBadge = drama.dubbingLanguage
+    ? getDubbingBadge(language, drama.dubbingLanguage)
+    : '';
 
   return (
     <Link
@@ -38,6 +47,17 @@ export function DramaCard({ drama }: { drama: Drama }) {
         )}
 
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent opacity-80 group-hover:opacity-95 transition-opacity duration-200" />
+
+        {drama.dubbingLanguage && dubBadge && (
+          <div
+            className={`absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold tracking-wide shadow-md ${
+              DUB_BADGE_STYLES[drama.dubbingLanguage]
+            }`}
+          >
+            <Headphones className="w-3 h-3 shrink-0" />
+            <span>{dubBadge}</span>
+          </div>
+        )}
 
         <div className="absolute bottom-3 left-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-sm border border-white/10 text-[11px] font-medium text-zinc-100 tabular-nums">
           <Eye className="w-3 h-3 text-rose-400 shrink-0" />

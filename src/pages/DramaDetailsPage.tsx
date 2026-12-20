@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, Eye, Film, Lock, Play, Unlock } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Eye, Film, Headphones, Lock, Play, Unlock } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { EpisodeEmbedPlayer } from '../components/EpisodeEmbedPlayer';
 import { UnlockEpisodeModal } from '../components/UnlockEpisodeModal';
@@ -9,7 +9,7 @@ import {
   fetchPublishedDramaById,
   fetchPublishedEpisodesForDrama,
 } from '../lib/firestoreService';
-import { t } from '../lib/i18n';
+import { getDubbingLabel, t } from '../lib/i18n';
 import { formatDuration, formatViewCount } from '../lib/validation';
 import type { AdCampaign, Drama, Episode } from '../types/drama';
 
@@ -188,6 +188,15 @@ export function DramaDetailsPage() {
               <div className="space-y-3 max-w-2xl">
                 <p className="text-xs sm:text-sm text-zinc-400 flex flex-wrap items-center gap-2 tabular-nums">
                   <span className="text-rose-400 font-medium">{drama.category}</span>
+                  {drama.dubbingLanguage && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/30 text-rose-200 font-semibold">
+                        <Headphones className="w-3.5 h-3.5 text-rose-400" />
+                        <span>{getDubbingLabel(language, drama.dubbingLanguage)}</span>
+                      </span>
+                    </>
+                  )}
                   <span aria-hidden="true">·</span>
                   <span
                     className={

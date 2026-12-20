@@ -582,6 +582,135 @@
       text-transform: uppercase;
     }
 
+    .nf-dub-tag {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+    }
+    .nf-dub-tag-en { background: rgba(2, 132, 199, 0.92); }
+    .nf-dub-tag-bn { background: rgba(5, 150, 105, 0.92); }
+    .nf-dub-tag-hi { background: rgba(245, 158, 11, 0.95); color: #09090b; border-color: rgba(254, 243, 199, 0.5); }
+
+    /* Dubbing Filter Bar */
+    .nf-dub-bar {
+      background: var(--nf-surface);
+      border: 1px solid var(--nf-border);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    @media (min-width: 900px) {
+      .nf-dub-bar {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        padding: 16px 20px;
+      }
+    }
+
+    .nf-dub-head {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .nf-dub-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: rgba(225, 29, 72, 0.14);
+      border: 1px solid rgba(225, 29, 72, 0.3);
+      color: #fb7185;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .nf-dub-title {
+      font-family: 'Outfit', 'Hind Siliguri', sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+      line-height: 1.25;
+    }
+
+    .nf-dub-sub {
+      font-size: 12px;
+      color: var(--nf-muted);
+    }
+
+    .nf-dub-buttons {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    @media (min-width: 640px) {
+      .nf-dub-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+    }
+
+    .nf-dub-btn {
+      min-height: 38px;
+      padding: 0 13px;
+      border-radius: 11px;
+      background: var(--nf-bg);
+      border: 1px solid var(--nf-border);
+      color: var(--nf-muted);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+
+    .nf-dub-btn:hover { color: #fff; border-color: var(--nf-border-strong); }
+    .nf-dub-btn.active { background: var(--nf-accent); border-color: var(--nf-accent); color: #fff; }
+    .nf-dub-btn.active-en { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    .nf-dub-btn.active-bn { background: #059669; border-color: #34d399; color: #fff; }
+    .nf-dub-btn.active-hi { background: #f59e0b; border-color: #fcd34d; color: #09090b; }
+
+    .nf-dub-count {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--nf-muted);
+    }
+
+    .nf-dub-btn.active .nf-dub-count,
+    .nf-dub-btn.active-en .nf-dub-count,
+    .nf-dub-btn.active-bn .nf-dub-count {
+      background: rgba(0, 0, 0, 0.25);
+      color: #fff;
+    }
+
+    .nf-dub-btn.active-hi .nf-dub-count {
+      background: rgba(0, 0, 0, 0.16);
+      color: #09090b;
+    }
+
     .nf-card-body {
       padding: 11px;
       display: flex;
@@ -1021,6 +1150,7 @@
       <!-- Home / Catalog View Container -->
       <div id='nf-home-app' style='display:none;'>
         <div id='nf-hero-slot'/>
+        <div id='nf-dub-slot'/>
         <div class='nf-cats' id='nf-cats-slot'/>
         <div class='nf-sec-head'>
           <h2 class='nf-sec-title' id='nf-grid-heading'>All Dramas</h2>
@@ -1122,6 +1252,16 @@
         ongoing: 'Ongoing',
         completed: 'Completed',
         views: 'views',
+        dubHeading: 'Choose Dubbing Language',
+        dubSub: 'Filter dramas by audio dubbing',
+        allDub: 'All Dubbing',
+        dubEn: 'English Dub',
+        dubBn: 'Bangla Dub',
+        dubHi: 'Hindi Dub',
+        dubBadgeEn: 'EN DUB',
+        dubBadgeBn: 'BN DUB',
+        dubBadgeHi: 'HI DUB',
+        noDubMatch: 'No dramas found for this dubbing language yet.',
         footer: 'Short Drama Streaming'
       },
       bn: {
@@ -1149,6 +1289,16 @@
         ongoing: 'চলমান',
         completed: 'সম্পূর্ণ',
         views: 'ভিউ',
+        dubHeading: 'ডাবিং ভাষা বেছে নিন',
+        dubSub: 'পছন্দের ভাষার ডাবিং নাটক ফিল্টার করুন',
+        allDub: 'সব ডাবিং',
+        dubEn: 'ইংরেজি ডাব',
+        dubBn: 'বাংলা ডাব',
+        dubHi: 'হিন্দি ডাব',
+        dubBadgeEn: 'EN DUB',
+        dubBadgeBn: 'বাংলা ডাব',
+        dubBadgeHi: 'হিন্দি ডাব',
+        noDubMatch: 'এই ডাবিং ভাষায় এখনো কোনো নাটক যুক্ত হয়নি।',
         footer: 'শর্ট ড্রামা স্ট্রিমিং'
       },
       hi: {
@@ -1176,6 +1326,16 @@
         ongoing: 'जारी',
         completed: 'पूरा',
         views: 'व्यूज',
+        dubHeading: 'डबिंग भाषा चुनें',
+        dubSub: 'अपनी पसंदीदा भाषा में ड्रामा फ़िल्टर करें',
+        allDub: 'सभी डबिंग',
+        dubEn: 'अंग्रेज़ी डब',
+        dubBn: 'बांग्ला डब',
+        dubHi: 'हिन्दी डब',
+        dubBadgeEn: 'EN DUB',
+        dubBadgeBn: 'बांग्ला डब',
+        dubBadgeHi: 'हिन्दी डब',
+        noDubMatch: 'इस डबिंग भाषा में अभी कोई ड्रामा उपलब्ध नहीं है।',
         footer: 'शॉर्ट ड्रामा स्ट्रीमिंग'
       }
     };
@@ -1320,7 +1480,30 @@
     /* ================= HOME / CATALOG VIEW ================= */
     var allDramas = [];
     var activeCategory = 'All';
+    var activeDubbing = 'All';
     var searchTerm = '';
+
+    function getDubCode(d) {
+      var v = String(d && d.dubbingLanguage || '').toLowerCase().trim();
+      if (v === 'en' || v === 'english') return 'en';
+      if (v === 'bn' || v === 'bengali' || v === 'bangla') return 'bn';
+      if (v === 'hi' || v === 'hindi') return 'hi';
+      return '';
+    }
+
+    function getDubLabel(code) {
+      if (code === 'en') return t('dubEn');
+      if (code === 'bn') return t('dubBn');
+      if (code === 'hi') return t('dubHi');
+      return '';
+    }
+
+    function getDubBadgeText(code) {
+      if (code === 'en') return t('dubBadgeEn');
+      if (code === 'bn') return t('dubBadgeBn');
+      if (code === 'hi') return t('dubBadgeHi');
+      return '';
+    }
     var activeSlide = 0;
     var sliderPaused = false;
     var sliderTimer = null;
@@ -1381,11 +1564,54 @@
 
     function renderHome() {
       var heroSlot = document.getElementById('nf-hero-slot');
+      var dubSlot = document.getElementById('nf-dub-slot');
       var catsSlot = document.getElementById('nf-cats-slot');
       var gridSlot = document.getElementById('nf-grid-slot');
       var heading = document.getElementById('nf-grid-heading');
       var countEl = document.getElementById('nf-grid-count');
       if (!heroSlot || !catsSlot || !gridSlot) return;
+
+      // Prominent Dubbing Filter Bar (visible right under hero on homepage)
+      if (dubSlot) {
+        var dubCounts = { All: allDramas.length, en: 0, bn: 0, hi: 0 };
+        allDramas.forEach(function (d) {
+          var dc = getDubCode(d);
+          if (dc === 'en' || dc === 'bn' || dc === 'hi') dubCounts[dc] += 1;
+        });
+        var dubOptions = [
+          { code: 'All', label: t('allDub'), count: dubCounts.All, activeCls: 'active' },
+          { code: 'en', label: t('dubEn'), count: dubCounts.en, activeCls: 'active-en' },
+          { code: 'bn', label: t('dubBn'), count: dubCounts.bn, activeCls: 'active-bn' },
+          { code: 'hi', label: t('dubHi'), count: dubCounts.hi, activeCls: 'active-hi' }
+        ];
+        dubSlot.innerHTML =
+          '<section class="nf-dub-bar" aria-label="' + esc(t('dubHeading')) + '">' +
+          '<div class="nf-dub-head">' +
+          '<span class="nf-dub-icon">' +
+          '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>' +
+          '</span>' +
+          '<div>' +
+          '<div class="nf-dub-title">' + esc(t('dubHeading')) + '</div>' +
+          '<div class="nf-dub-sub">' + esc(t('dubSub')) + '</div>' +
+          '</div>' +
+          '</div>' +
+          '<div class="nf-dub-buttons">' +
+          dubOptions.map(function (opt) {
+            var cls = 'nf-dub-btn' + (activeDubbing === opt.code ? ' ' + opt.activeCls : '');
+            return '<button type="button" class="' + cls + '" data-dub="' + esc(opt.code) + '">' +
+              '<span>' + esc(opt.label) + '</span>' +
+              '<span class="nf-dub-count">' + esc(opt.count) + '</span>' +
+              '</button>';
+          }).join('') +
+          '</div>' +
+          '</section>';
+        dubSlot.querySelectorAll('.nf-dub-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            activeDubbing = btn.getAttribute('data-dub') || 'All';
+            renderHome();
+          });
+        });
+      }
 
       // Categories
       var catSet = {};
@@ -1406,18 +1632,20 @@
         });
       });
 
-      // Filter dramas
+      // Filter dramas by dubbing + category + search
       var q = searchTerm.trim().toLowerCase();
       var filtered = allDramas.filter(function (d) {
+        var dDub = getDubCode(d);
+        if (activeDubbing !== 'All' && dDub !== activeDubbing) return false;
         if (activeCategory !== 'All' && d.category !== activeCategory) return false;
         if (!q) return true;
-        var hay = [d.title, d.titleBn, d.category, d.description, d.descriptionBn].join(' ').toLowerCase();
+        var hay = [d.title, d.titleBn, d.category, d.description, d.descriptionBn, getDubLabel(dDub)].join(' ').toLowerCase();
         return hay.indexOf(q) !== -1;
       });
 
       // Hero Slider (featured -> trending -> remaining, max 8)
       clearSliderTimer();
-      if (!q && activeCategory === 'All' && allDramas.length > 0) {
+      if (!q && activeCategory === 'All' && activeDubbing === 'All' && allDramas.length > 0) {
         sliderDramas = getSliderDramas(allDramas);
         if (activeSlide >= sliderDramas.length) activeSlide = 0;
 
@@ -1427,6 +1655,7 @@
           var hBg = safeUrl(hero.coverUrl) || safeUrl(hero.posterUrl);
           var epLen = Array.isArray(hero.episodes) ? hero.episodes.length : 0;
           var stText = hero.status === 'Completed' ? t('completed') : t('ongoing');
+          var hDub = getDubCode(hero);
           var titleTag = idx === 0 ? 'h1' : 'h2';
           return (
             '<article class="nf-hero nf-slide">' +
@@ -1435,6 +1664,7 @@
             '<div class="nf-hero-content">' +
             '<div class="nf-meta-row">' +
             '<span class="nf-badge">' + esc(hero.category || 'Drama') + '</span>' +
+            (hDub ? '<span class="nf-badge" style="background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.28);">' + esc(getDubLabel(hDub)) + '</span>' : '') +
             '<span class="nf-badge nf-badge-green">' + esc(stText) + '</span>' +
             (hero.releaseYear ? '<span>' + esc(hero.releaseYear) + '</span>' : '') +
             '<span>&#8226; ' + esc(epLen) + ' ' + esc(t('episodes')) + '</span>' +
@@ -1543,15 +1773,21 @@
       }
 
       if (heading) {
-        heading.textContent = q
-          ? '"' + searchTerm.trim() + '"'
-          : (activeCategory === 'All' ? t('allDramas') : activeCategory);
+        if (q) {
+          heading.textContent = '"' + searchTerm.trim() + '"';
+        } else if (activeDubbing !== 'All' && activeCategory !== 'All') {
+          heading.textContent = getDubLabel(activeDubbing) + ' — ' + activeCategory;
+        } else if (activeDubbing !== 'All') {
+          heading.textContent = getDubLabel(activeDubbing);
+        } else {
+          heading.textContent = activeCategory === 'All' ? t('allDramas') : activeCategory;
+        }
       }
       if (countEl) countEl.textContent = String(filtered.length);
 
       if (filtered.length === 0) {
         gridSlot.className = '';
-        gridSlot.innerHTML = '<div class="nf-empty">' + esc(t('noDramas')) + '</div>';
+        gridSlot.innerHTML = '<div class="nf-empty">' + esc(activeDubbing !== 'All' ? t('noDubMatch') : t('noDramas')) + '</div>';
         return;
       }
 
@@ -1561,11 +1797,14 @@
         var poster = safeUrl(d.posterUrl) || safeUrl(d.coverUrl);
         var epCount = Array.isArray(d.episodes) ? d.episodes.length : 0;
         var st = d.status === 'Completed' ? t('completed') : t('ongoing');
+        var dc = getDubCode(d);
+        var dubBadge = dc ? '<span class="nf-dub-tag nf-dub-tag-' + dc + '">' + esc(getDubBadgeText(dc)) + '</span>' : '';
         return (
           '<a class="nf-card" href="' + esc(d.postUrl) + '">' +
           '<div class="nf-card-poster">' +
           (poster ? '<img src="' + esc(poster) + '" alt="' + esc(title) + '" loading="lazy" referrerpolicy="no-referrer"/>' : '') +
           '<span class="nf-status-tag">' + esc(st) + '</span>' +
+          dubBadge +
           '<span class="nf-ep-tag">EP ' + esc(epCount) + '</span>' +
           '</div>' +
           '<div class="nf-card-body">' +
@@ -1829,6 +2068,7 @@
         '<h1 class="nf-drama-title">' + esc(dTitle) + '</h1>' +
         '<div class="nf-meta-row">' +
         '<span class="nf-badge">' + esc(drama.category || 'Drama') + '</span>' +
+        (getDubCode(drama) ? '<span class="nf-badge" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.28);">' + esc(getDubLabel(getDubCode(drama))) + '</span>' : '') +
         '<span class="nf-badge nf-badge-green">' + esc(stText) + '</span>' +
         (drama.releaseYear ? '<span>' + esc(drama.releaseYear) + '</span>' : '') +
         (drama.viewCount ? '<span>&#8226; ' + esc(formatViews(drama.viewCount)) + ' ' + esc(t('views')) + '</span>' : '') +
