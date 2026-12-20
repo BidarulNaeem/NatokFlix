@@ -1,0 +1,288 @@
+{
+  "exportedAt": "2026-12-20T10:05:31.656Z",
+  "source": "firestore",
+  "dramas": [
+    {
+      "id": "drama_mxp3qrhm_7a6ef61750",
+      "isFeatured": false,
+      "viewCount": 72000,
+      "releaseYear": 2026,
+      "isTrending": false,
+      "category": "Family Drama",
+      "createdAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1797409684,
+        "nanoseconds": 732000000
+      },
+      "description": "is a vertical microdrama series streaming on Kuku TV (Kuku FM's video arm), centered on a young child playing matchmaker for a struggling mother and a wealthy executive amid corporate sabotage and family secrets.",
+      "titleBn": "",
+      "title": "Cute Baby Assists",
+      "updatedAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1797414347,
+        "nanoseconds": 135000000
+      },
+      "coverUrl": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgUCrcBh7MWT58W2I29ZFDJgUfDwOR_FG-kefN-w720iAGD89zxPDb9b3gzlwWVS1q5yAPSpwHq0HMGKGZO0KRu73vTTHGvVA2UDHSL5RUjoGuGmh5D2ch0Y2BtBFPpSkmCSFD-q5FWUH_evw-zeSp7F_uiiS36tBLExZLCdiyIpAKrfgzJXcG4DNGLFV50/s596/images.jpg",
+      "totalEpisodes": 1,
+      "createdBy": "mEGI9fQiMlc6vYKpYaXlp3vrQoh2",
+      "status": "Ongoing",
+      "descriptionBn": "",
+      "releaseInfo": "",
+      "slug": "cute-baby-assists",
+      "isPublished": true,
+      "posterUrl": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhVgBPYrzYY4b8_TQ9ZH_FbSmEfQuy1ehh5rT7pV0RnQXXl9GMXUMJvlvushonN9po4_zQ_K00di5CXbzRWZBB8_N6lqCYV2e6s1y867DuFDFi9C3f9BNi_BUm2kn2HlXHnIYe1-gN8h_yy53jPnXDIK98ht0PN73ajI4I6FJdUkV5leUtdZykFyZ-8W-gU/s576/9d27c70fbb644ea0b5e31508e5722048_dvd_831.webp",
+      "createdAtMs": 1797409684732,
+      "updatedAtMs": 1797414347135
+    },
+    {
+      "id": "drama_mxo761jo_0680b6e9b9",
+      "releaseYear": 2026,
+      "posterUrl": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhQK86tqbG8C9KTxjDP177ME_MFlu2ZGH9iTN5K-6PQw_tvjvUzBXYXTzuw2pSYdlvsW_5gjLBSRciKhjyZSEtb-Xt6JnYzzUFIniuMPlwpyZ5VaVPRT1K2-o5chKDU8Wbj1g3NCCMcEFtJCPeV5QhMJNO7X2Fq4uhsGn_OgT5RyOLNq-2uKxgsGZ7QWsTK/s597/images0.jpg",
+      "isTrending": false,
+      "coverUrl": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEjsaLjg5Fd_eVk1yO6FsZ1KUMOoDLXXQIrnQJpt8Ob_yG-zxh3Jo2VaFiP-rrOLyv2kKx3Fd8VuP6rl3NqUePUudVDLCgKegxejtSgY2Kdd1z1UwPpm37ghFvCWIOAeldothZc42Av9P49pPoX626Z-48Dr7lVLjECTeGS72q-aJ70QHqx7vr68ftRV6dOH/s1920/ec26b314811e4b07be69faed86d913a7_landscape_435.webp",
+      "titleBn": "",
+      "isFeatured": false,
+      "createdBy": "mEGI9fQiMlc6vYKpYaXlp3vrQoh2",
+      "updatedAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1797414336,
+        "nanoseconds": 795000000
+      },
+      "description": "Supreme Master is a 2025 fantasy/mini-drama series on Kuku TV (89 episodes, rated A, 152M+ views in Hindi) centered on a living immortal who returns to settle old scores, family feuds, and arranged/contract marriage stakes. Kuku TV also hosts closely related vertical microdramas under the Supreme Master Asks You to Believe in Science title (89 two-minute episodes plus a trailer, including a Bangla version",
+      "category": "Mystery",
+      "viewCount": 320000,
+      "descriptionBn": "",
+      "createdAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1797354911,
+        "nanoseconds": 503000000
+      },
+      "isPublished": true,
+      "status": "Ongoing",
+      "slug": "drama-1797362713323",
+      "totalEpisodes": 1,
+      "title": "Supreme Master",
+      "releaseInfo": "",
+      "createdAtMs": 1797354911503,
+      "updatedAtMs": 1797414336795
+    }
+  ],
+  "episodes": [
+    {
+      "id": "ep_mxo799kk_963e94f096",
+      "description": "",
+      "adCampaignId": "",
+      "durationSeconds": 599,
+      "dramaPosterUrl": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhQK86tqbG8C9KTxjDP177ME_MFlu2ZGH9iTN5K-6PQw_tvjvUzBXYXTzuw2pSYdlvsW_5gjLBSRciKhjyZSEtb-Xt6JnYzzUFIniuMPlwpyZ5VaVPRT1K2-o5chKDU8Wbj1g3NCCMcEFtJCPeV5QhMJNO7X2Fq4uhsGn_OgT5RyOLNq-2uKxgsGZ7QWsTK/s597/images0.jpg",
+      "updatedAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1797508053,
+        "nanoseconds": 536000000
+      },
+      "embedProvider": "Odysee",
+      "adDirectLink": "",
+      "isPublished": true,
+      "title": "Supreme Master Episode 01",
+      "bloggerPostUrl": "",
+      "thumbnailUrl": "",
+      "titleBn": "",
+      "youtubeUrl": "",
+      "episodeNumber": 1,
+      "embedUrl": "https://odysee.com/%24/embed/Supreme-Master-Ep-01%3Ad?r=39r4ZGHJs1DENFmuM7Lq5umGAjWT2fdK&autoplay=true",
+      "createdAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1797355005,
+        "nanoseconds": 334000000
+      },
+      "dramaTitle": "Supreme Master",
+      "dramaId": "drama_mxo761jo_0680b6e9b9",
+      "isFree": true,
+      "createdAtMs": 1797355005334,
+      "updatedAtMs": 1797508053536
+    },
+    {
+      "id": "ep_mxp4na51_b9bd30f22b",
+      "dramaId": "drama_mxp3qrhm_7a6ef61750",
+      "createdAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1797411069,
+        "nanoseconds": 13000000
+      },
+      "isPublished": true,
+      "adDirectLink": "https://asiafilm.org/4/d65d7b18dbba53fd19e9731c311b2d68",
+      "embedProvider": "Odysee",
+      "dramaPosterUrl": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhVgBPYrzYY4b8_TQ9ZH_FbSmEfQuy1ehh5rT7pV0RnQXXl9GMXUMJvlvushonN9po4_zQ_K00di5CXbzRWZBB8_N6lqCYV2e6s1y867DuFDFi9C3f9BNi_BUm2kn2HlXHnIYe1-gN8h_yy53jPnXDIK98ht0PN73ajI4I6FJdUkV5leUtdZykFyZ-8W-gU/s576/9d27c70fbb644ea0b5e31508e5722048_dvd_831.webp",
+      "embedUrl": "https://odysee.com/%24/embed/Cute-Baby-Assists-Ep-01%3Ae?r=39r4ZGHJs1DENFmuM7Lq5umGAjWT2fdK&autoplay=true",
+      "dramaTitle": "Cute Baby Assists",
+      "title": "Cute Baby Assists Episode 01",
+      "titleBn": "",
+      "youtubeUrl": "",
+      "adCampaignId": "",
+      "bloggerPostUrl": "",
+      "description": "",
+      "isFree": false,
+      "episodeNumber": 1,
+      "updatedAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1797514365,
+        "nanoseconds": 499000000
+      },
+      "thumbnailUrl": "",
+      "durationSeconds": 487,
+      "createdAtMs": 1797411069013,
+      "updatedAtMs": 1797514365499
+    },
+    {
+      "id": "ep_mxp3y1yf_c593f68162",
+      "adCampaignId": "",
+      "embedUrl": "https://odysee.com/%24/embed/Supr-Master-Ep-02%3A6?r=39r4ZGHJs1DENFmuM7Lq5umGAjWT2fdK&autoplay=true",
+      "dramaPosterUrl": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhQK86tqbG8C9KTxjDP177ME_MFlu2ZGH9iTN5K-6PQw_tvjvUzBXYXTzuw2pSYdlvsW_5gjLBSRciKhjyZSEtb-Xt6JnYzzUFIniuMPlwpyZ5VaVPRT1K2-o5chKDU8Wbj1g3NCCMcEFtJCPeV5QhMJNO7X2Fq4uhsGn_OgT5RyOLNq-2uKxgsGZ7QWsTK/s597/images0.jpg",
+      "isFree": true,
+      "titleBn": "",
+      "description": "",
+      "dramaTitle": "Supreme Master",
+      "dramaId": "drama_mxo761jo_0680b6e9b9",
+      "episodeNumber": 2,
+      "durationSeconds": 592,
+      "adDirectLink": "",
+      "createdAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1797410047,
+        "nanoseconds": 585000000
+      },
+      "youtubeUrl": "",
+      "bloggerPostUrl": "",
+      "isPublished": true,
+      "thumbnailUrl": "",
+      "title": "Supreme Master Episode 02",
+      "updatedAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1797508138,
+        "nanoseconds": 220000000
+      },
+      "embedProvider": "Odysee",
+      "createdAtMs": 1797410047585,
+      "updatedAtMs": 1797508138220
+    },
+    {
+      "id": "ep_mxp424kl_cbbedd54c4",
+      "updatedAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1797508167,
+        "nanoseconds": 811000000
+      },
+      "adDirectLink": "",
+      "dramaId": "drama_mxo761jo_0680b6e9b9",
+      "isFree": true,
+      "embedUrl": "https://odysee.com/%24/embed/Supreme-Master-Ep-03%3A38b008733a?r=39r4ZGHJs1DENFmuM7Lq5umGAjWT2fdK&autoplay=true",
+      "episodeNumber": 3,
+      "durationSeconds": 566,
+      "description": "",
+      "bloggerPostUrl": "",
+      "titleBn": "",
+      "adCampaignId": "",
+      "embedProvider": "Odysee",
+      "youtubeUrl": "",
+      "dramaTitle": "Supreme Master",
+      "createdAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1797410101,
+        "nanoseconds": 271000000
+      },
+      "isPublished": true,
+      "title": "Supreme Master Episode 03",
+      "thumbnailUrl": "",
+      "dramaPosterUrl": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhQK86tqbG8C9KTxjDP177ME_MFlu2ZGH9iTN5K-6PQw_tvjvUzBXYXTzuw2pSYdlvsW_5gjLBSRciKhjyZSEtb-Xt6JnYzzUFIniuMPlwpyZ5VaVPRT1K2-o5chKDU8Wbj1g3NCCMcEFtJCPeV5QhMJNO7X2Fq4uhsGn_OgT5RyOLNq-2uKxgsGZ7QWsTK/s597/images0.jpg",
+      "createdAtMs": 1797410101271,
+      "updatedAtMs": 1797508167811
+    },
+    {
+      "id": "ep_mxp6gdsf_338a4b477b",
+      "youtubeUrl": "",
+      "description": "",
+      "dramaId": "drama_mxo761jo_0680b6e9b9",
+      "thumbnailUrl": "",
+      "durationSeconds": 599,
+      "createdAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1797414130,
+        "nanoseconds": 406000000
+      },
+      "dramaTitle": "Supreme Master",
+      "episodeNumber": 4,
+      "title": "Supreme Master Episode 04",
+      "bloggerPostUrl": "",
+      "titleBn": "",
+      "updatedAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1797508200,
+        "nanoseconds": 466000000
+      },
+      "adCampaignId": "",
+      "isPublished": true,
+      "dramaPosterUrl": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhQK86tqbG8C9KTxjDP177ME_MFlu2ZGH9iTN5K-6PQw_tvjvUzBXYXTzuw2pSYdlvsW_5gjLBSRciKhjyZSEtb-Xt6JnYzzUFIniuMPlwpyZ5VaVPRT1K2-o5chKDU8Wbj1g3NCCMcEFtJCPeV5QhMJNO7X2Fq4uhsGn_OgT5RyOLNq-2uKxgsGZ7QWsTK/s597/images0.jpg",
+      "isFree": true,
+      "embedProvider": "Odysee",
+      "adDirectLink": "",
+      "embedUrl": "https://odysee.com/%24/embed/Supreme-Master-Ep-04%3A2?r=39r4ZGHJs1DENFmuM7Lq5umGAjWT2fdK&autoplay=true",
+      "createdAtMs": 1797414130406,
+      "updatedAtMs": 1797508200466
+    },
+    {
+      "id": "ep_mxp77cd3_94d8d538ea",
+      "updatedAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1797508220,
+        "nanoseconds": 57000000
+      },
+      "embedProvider": "Odysee",
+      "bloggerPostUrl": "",
+      "isFree": true,
+      "isPublished": true,
+      "title": "Supreme Master Episode 05",
+      "thumbnailUrl": "",
+      "dramaId": "drama_mxo761jo_0680b6e9b9",
+      "description": "",
+      "youtubeUrl": "",
+      "dramaTitle": "Supreme Master",
+      "adDirectLink": "",
+      "episodeNumber": 5,
+      "durationSeconds": 599,
+      "dramaPosterUrl": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhQK86tqbG8C9KTxjDP177ME_MFlu2ZGH9iTN5K-6PQw_tvjvUzBXYXTzuw2pSYdlvsW_5gjLBSRciKhjyZSEtb-Xt6JnYzzUFIniuMPlwpyZ5VaVPRT1K2-o5chKDU8Wbj1g3NCCMcEFtJCPeV5QhMJNO7X2Fq4uhsGn_OgT5RyOLNq-2uKxgsGZ7QWsTK/s597/images0.jpg",
+      "createdAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1797415370,
+        "nanoseconds": 265000000
+      },
+      "adCampaignId": "",
+      "titleBn": "",
+      "embedUrl": "https://odysee.com/%24/embed/Supreme-Master-Ep-05%3Aa?r=39r4ZGHJs1DENFmuM7Lq5umGAjWT2fdK&autoplay=true",
+      "createdAtMs": 1797415370265,
+      "updatedAtMs": 1797508220057
+    }
+  ],
+  "campaigns": [],
+  "settings": {
+    "siteName": "NatokFlix",
+    "siteNameBn": "নাটকফ্লিক্স",
+    "logoUrl": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEge0RxXkXIOPA36aC8_3XzzR71VVapAFo9lNGaKPN_o-U6zI-Xn-_4odEnw0DNMXc06OeO-TFp0yPz6PiITrEGmfPgh-QvHXZyaGgfHSRMtKEVwDeA4ZzKMmOQPyKJ0t9KmN2lm9I94ZeURIa5SBj7foXbVF4ZfC-_06ECCHNDxF-91HuPmkbrLQcr3CVsM/s1600/favicon.ico",
+    "featuredDramaId": "",
+    "categories": [
+      "Romance",
+      "Thriller",
+      "Family Drama",
+      "Comedy",
+      "Mystery"
+    ],
+    "seoTitle": "NatokFlix — Short Drama Streaming",
+    "seoDescription": "Watch Bengali and English short dramas online with seamless episode streaming.",
+    "defaultLanguage": "en",
+    "unlockPolicy": "account_persistent",
+    "monetagEnabled": false,
+    "updatedAt": {
+      "type": "firestore/timestamp/1.0",
+      "seconds": 1797674380,
+      "nanoseconds": 723000000
+    }
+  }
+}
