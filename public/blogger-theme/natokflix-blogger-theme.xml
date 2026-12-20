@@ -1188,15 +1188,25 @@
       if (!html) return null;
       var tmp = document.createElement('div');
       tmp.innerHTML = html;
-      var script = tmp.querySelector('script.nf-drama-data');
-      if (!script) return null;
-      try {
-        var raw = JSON.parse(script.textContent || script.innerText || '{}');
-        if (!raw || typeof raw !== 'object' || !raw.title) return null;
-        return raw;
-      } catch (e) {
-        return null;
+      var node = tmp.querySelector('script.nf-drama-data, div.nf-drama-data, pre.nf-drama-data');
+      var text = node ? (node.textContent || node.innerText || '') : '';
+      if (!text) {
+        var m = html.match(/nf-drama-data["'][^>]*>([\s\S]*?)<\/(?:script|div|pre)>/i);
+        if (m && m[1]) text = m[1];
       }
+      if (!text) return null;
+      text = text.replace(/<!--[\s\S]*?-->/g, '').trim();
+      var candidates = [text];
+      var dec = document.createElement('textarea');
+      dec.innerHTML = text;
+      if (dec.value && dec.value !== text) candidates.push(dec.value.trim());
+      for (var i = 0; i < candidates.length; i++) {
+        try {
+          var raw = JSON.parse(candidates[i]);
+          if (raw && typeof raw === 'object' && raw.title) return raw;
+        } catch (e) {}
+      }
+      return null;
     }
 
     function getLocalizedField(obj, enKey, bnKey) {

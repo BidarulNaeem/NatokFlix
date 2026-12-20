@@ -316,7 +316,10 @@
         }))
       };
 
-      const safeJson = JSON.stringify(data).replace(/<\//g, '<\\/');
+      const safeJson = JSON.stringify(data)
+        .replace(/&/g, '\\u0026')
+        .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e');
       const html =
         `<img src="${escAttr(data.posterUrl)}" alt="${escAttr(data.title)}" />\n` +
         `<p>${escAttr(data.description)}</p>\n` +
