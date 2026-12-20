@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE html>
-<html b:css='false' b:defaultwidgetversion='2' b:layoutsVersion='3' b:responsive='true' expr:dir='data:blog.languageDirection' lang='en' xmlns='http://www.w3.org/1999/xhtml' xmlns:b='http://www.google.com/2005/gml/b' xmlns:data='http://www.google.com/2005/gml/data' xmlns:expr='http://www.google.com/2005/gml/expr'>
+<html b:version='2' expr:dir='data:blog.languageDirection' lang='en' xmlns='http://www.w3.org/1999/xhtml' xmlns:b='http://www.google.com/2005/gml/b' xmlns:data='http://www.google.com/2005/gml/data' xmlns:expr='http://www.google.com/2005/gml/expr'>
 <head>
   <meta charset='UTF-8'/>
   <meta content='width=device-width, initial-scale=1.0' name='viewport'/>
@@ -9,20 +9,16 @@
   <link href='https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEge0RxXkXIOPA36aC8_3XzzR71VVapAFo9lNGaKPN_o-U6zI-Xn-_4odEnw0DNMXc06OeO-TFp0yPz6PiITrEGmfPgh-QvHXZyaGgfHSRMtKEVwDeA4ZzKMmOQPyKJ0t9KmN2lm9I94ZeURIa5SBj7foXbVF4ZfC-_06ECCHNDxF-91HuPmkbrLQcr3CVsM/s1600/favicon.ico' rel='icon'/>
   <link href='https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEge0RxXkXIOPA36aC8_3XzzR71VVapAFo9lNGaKPN_o-U6zI-Xn-_4odEnw0DNMXc06OeO-TFp0yPz6PiITrEGmfPgh-QvHXZyaGgfHSRMtKEVwDeA4ZzKMmOQPyKJ0t9KmN2lm9I94ZeURIa5SBj7foXbVF4ZfC-_06ECCHNDxF-91HuPmkbrLQcr3CVsM/s1600/favicon.ico' rel='shortcut icon'/>
   <link href='https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEge0RxXkXIOPA36aC8_3XzzR71VVapAFo9lNGaKPN_o-U6zI-Xn-_4odEnw0DNMXc06OeO-TFp0yPz6PiITrEGmfPgh-QvHXZyaGgfHSRMtKEVwDeA4ZzKMmOQPyKJ0t9KmN2lm9I94ZeURIa5SBj7foXbVF4ZfC-_06ECCHNDxF-91HuPmkbrLQcr3CVsM/s1600/favicon.ico' rel='apple-touch-icon'/>
-
-  <b:if cond='data:view.isHomepage'>
-    <title><data:blog.title/> — Short Drama Streaming</title>
-  <b:else/>
-    <title><data:view.title.escaped/> | <data:blog.title/></title>
-  </b:if>
-
+  <title><data:blog.pageTitle/></title>
   <b:include data='blog' name='all-head-content'/>
-
   <link href='https://fonts.googleapis.com' rel='preconnect'/>
-  <link crossorigin='crossorigin' href='https://fonts.gstatic.com' rel='preconnect'/>
+  <link crossorigin='anonymous' href='https://fonts.gstatic.com' rel='preconnect'/>
   <link href='https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Outfit:wght@500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap' rel='stylesheet'/>
 
   <b:skin><![CDATA[
+    /* NatokFlix Blogger Theme */
+  ]]></b:skin>
+  <style type='text/css'>/*<![CDATA[*/
     :root {
       --nf-bg: #09090b;
       --nf-surface: #141418;
@@ -874,7 +870,7 @@
       0% { background-position: 200% 0; }
       100% { background-position: -200% 0; }
     }
-  ]]></b:skin>
+  /*]]>*/</style>
 </head>
 
 <body>
@@ -890,7 +886,7 @@
 
       <div class='nf-nav-right'>
         <div class='nf-search-wrap'>
-          <svg class='nf-search-icon' fill='none' stroke='currentColor' stroke-width='2' viewBox='0 0 24 24'>
+          <svg class='nf-search-icon' fill='none' stroke='currentColor' stroke-width='2' viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'>
             <circle cx='11' cy='11' r='8'/>
             <path d='m21 21-4.3-4.3'/>
           </svg>
@@ -901,7 +897,7 @@
     </div>
     <div class='nf-mobile-search' id='nf-mobile-search-box'>
       <div class='nf-search-wrap'>
-        <svg class='nf-search-icon' fill='none' stroke='currentColor' stroke-width='2' viewBox='0 0 24 24'>
+        <svg class='nf-search-icon' fill='none' stroke='currentColor' stroke-width='2' viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'>
           <circle cx='11' cy='11' r='8'/>
           <path d='m21 21-4.3-4.3'/>
         </svg>
@@ -934,10 +930,10 @@
       <div id='nf-drama-app' style='display:none;'/>
 
       <!-- Required Blogger Main Section -->
-      <b:section class='main' id='main' maxwidgets='1' name='Main Content' showaddelement='no'>
-        <b:widget id='Blog1' locked='true' title='Blog Posts' type='Blog' version='2'>
-          <b:includable id='main'>
-            <b:if cond='data:view.isSingleItem'>
+      <b:section class='main' id='main' showaddelement='yes'>
+        <b:widget id='Blog1' locked='true' title='Blog Posts' type='Blog' version='1'>
+          <b:includable id='main' var='top'>
+            <b:if cond='data:blog.pageType == &quot;item&quot; or data:blog.pageType == &quot;static_page&quot;'>
               <b:loop values='data:posts' var='post'>
                 <article class='nf-raw-post-source' id='nf-single-post-source'>
                   <h1 id='nf-single-post-title'><data:post.title/></h1>
