@@ -234,8 +234,8 @@
           </div>
           <div class="grid grid-2" style="margin-top:10px;">
             <div>
-              <label>Odysee / Embed URL (iframe src)</label>
-              <input data-i="${i}" data-k="embedUrl" value="${escAttr(ep.embedUrl)}" placeholder="https://odysee.com/$/embed/..." />
+              <label>Odysee / Embed Code or URL (full &lt;iframe&gt; বা https://...)</label>
+              <input data-i="${i}" data-k="embedUrl" value="${escAttr(ep.embedUrl)}" placeholder="https://odysee.com/$/embed/... বা <iframe ...>" />
             </div>
             <div>
               <label>YouTube URL (Optional)</label>
@@ -304,16 +304,23 @@
         viewCount: Number(document.getElementById('viewCount').value) || 0,
         isFeatured: document.getElementById('isFeatured').checked,
         isTrending: document.getElementById('isTrending').checked,
-        episodes: episodes.map((e) => ({
-          episodeNumber: Number(e.episodeNumber) || 1,
-          title: (e.title || (title + ' Episode ' + String(e.episodeNumber).padStart(2, '0'))).trim(),
-          titleBn: (e.titleBn || '').trim(),
-          durationSeconds: Number(e.durationSeconds) || 0,
-          isFree: Boolean(e.isFree),
-          embedUrl: (e.embedUrl || '').trim(),
-          youtubeUrl: (e.youtubeUrl || '').trim(),
-          adDirectLink: (e.adDirectLink || '').trim()
-        }))
+        episodes: episodes.map((e) => {
+          let embedVal = String(e.embedUrl || '').trim();
+          if (/<iframe/i.test(embedVal)) {
+            const m = embedVal.match(/src\s*=\s*["']([^"']+)["']/i);
+            if (m && m[1]) embedVal = m[1].replace(/&amp;/gi, '&').trim();
+          }
+          return {
+            episodeNumber: Number(e.episodeNumber) || 1,
+            title: (e.title || (title + ' Episode ' + String(e.episodeNumber).padStart(2, '0'))).trim(),
+            titleBn: (e.titleBn || '').trim(),
+            durationSeconds: Number(e.durationSeconds) || 0,
+            isFree: Boolean(e.isFree),
+            embedUrl: embedVal,
+            youtubeUrl: (e.youtubeUrl || '').trim(),
+            adDirectLink: (e.adDirectLink || '').trim()
+          };
+        })
       };
 
       const safeJson = JSON.stringify(data)

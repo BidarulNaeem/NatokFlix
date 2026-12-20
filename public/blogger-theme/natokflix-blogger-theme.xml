@@ -1135,11 +1135,23 @@
       } catch (e) {}
     }
 
+    function extractIframeSrc(raw) {
+      var s = String(raw || '').trim();
+      if (!s) return '';
+      if (/<iframe/i.test(s)) {
+        var m = s.match(/src\s*=\s*["']([^"']+)["']/i);
+        if (m && m[1]) {
+          s = m[1].replace(/&amp;/gi, '&').trim();
+        }
+      }
+      return safeUrl(s);
+    }
+
     function resolveEmbedUrl(ep) {
-      var embed = safeUrl(ep.embedUrl);
+      var embed = extractIframeSrc(ep.embedUrl);
       if (embed) return { type: 'iframe', url: embed };
 
-      var yt = safeUrl(ep.youtubeUrl);
+      var yt = extractIframeSrc(ep.youtubeUrl);
       if (yt) {
         var m = yt.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{6,})/);
         if (m && m[1]) {
