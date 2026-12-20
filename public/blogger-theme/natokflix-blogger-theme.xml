@@ -4,7 +4,6 @@
 <head>
   <meta charset='UTF-8'/>
   <meta content='width=device-width, initial-scale=1.0' name='viewport'/>
-  <meta content='3c6d65aa3f1c9a582f60c4e7893d68dc' name='monetag'/>
   <meta content='#09090B' name='theme-color'/>
   <link href='https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEge0RxXkXIOPA36aC8_3XzzR71VVapAFo9lNGaKPN_o-U6zI-Xn-_4odEnw0DNMXc06OeO-TFp0yPz6PiITrEGmfPgh-QvHXZyaGgfHSRMtKEVwDeA4ZzKMmOQPyKJ0t9KmN2lm9I94ZeURIa5SBj7foXbVF4ZfC-_06ECCHNDxF-91HuPmkbrLQcr3CVsM/s1600/favicon.ico' rel='icon'/>
   <link href='https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEge0RxXkXIOPA36aC8_3XzzR71VVapAFo9lNGaKPN_o-U6zI-Xn-_4odEnw0DNMXc06OeO-TFp0yPz6PiITrEGmfPgh-QvHXZyaGgfHSRMtKEVwDeA4ZzKMmOQPyKJ0t9KmN2lm9I94ZeURIa5SBj7foXbVF4ZfC-_06ECCHNDxF-91HuPmkbrLQcr3CVsM/s1600/favicon.ico' rel='shortcut icon'/>
@@ -198,7 +197,25 @@
       min-height: calc(100vh - 160px);
     }
 
-    /* Hero */
+    /* Hero & Slider */
+    .nf-slider-viewport {
+      position: relative;
+      width: 100%;
+      overflow: hidden;
+      border-radius: 20px;
+      background: var(--nf-surface);
+      border: 1px solid var(--nf-border);
+      margin-bottom: 24px;
+      touch-action: pan-y;
+    }
+
+    .nf-slider-track {
+      display: flex;
+      width: 100%;
+      transition: transform 0.5s ease-out;
+      will-change: transform;
+    }
+
     .nf-hero {
       position: relative;
       border-radius: 20px;
@@ -209,6 +226,15 @@
       margin-bottom: 24px;
       display: flex;
       align-items: flex-end;
+    }
+
+    .nf-slide {
+      flex: 0 0 100%;
+      width: 100%;
+      min-width: 100%;
+      margin-bottom: 0;
+      border: 0;
+      border-radius: 0;
     }
 
     @media (min-width: 768px) {
@@ -234,15 +260,98 @@
     .nf-hero-content {
       position: relative;
       z-index: 2;
-      padding: 24px;
+      padding: 24px 24px 40px;
       max-width: 640px;
       display: flex;
       flex-direction: column;
       gap: 10px;
     }
 
+    @media (min-width: 640px) {
+      .nf-hero-content { padding: 28px 64px 44px; }
+    }
+
     @media (min-width: 768px) {
-      .nf-hero-content { padding: 36px; gap: 14px; }
+      .nf-hero-content { padding: 36px 72px 48px; gap: 14px; }
+    }
+
+    .nf-slider-arrow {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 5;
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(9, 9, 11, 0.65);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #fff;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.15s;
+    }
+
+    .nf-slider-arrow:hover {
+      background: rgba(225, 29, 72, 0.9);
+      border-color: rgba(244, 63, 94, 0.9);
+    }
+
+    .nf-slider-arrow:focus-visible {
+      outline: 2px solid #f43f5e;
+      outline-offset: 2px;
+    }
+
+    .nf-slider-prev { left: 14px; }
+    .nf-slider-next { right: 14px; }
+
+    @media (min-width: 640px) {
+      .nf-slider-arrow { display: inline-flex; }
+    }
+
+    .nf-slider-dots {
+      position: absolute;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      z-index: 5;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(9, 9, 11, 0.45);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .nf-slider-dot {
+      width: 8px;
+      height: 8px;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.4);
+      cursor: pointer;
+      transition: width 0.25s ease, background-color 0.25s ease;
+    }
+
+    .nf-slider-dot:hover {
+      background: rgba(255, 255, 255, 0.72);
+    }
+
+    .nf-slider-dot.active {
+      width: 24px;
+      background: #f43f5e;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .nf-slider-track,
+      .nf-slider-dot { transition: none; }
     }
 
     .nf-meta-row {
@@ -975,17 +1084,12 @@
 
     /* =====================================================================
        NATOKFLIX BLOGGER SETTINGS (Edit only this block if needed)
-       - monetagEnabled: true  => Monetag Ads ON
-       - monetagEnabled: false => Monetag Ads OFF
        - requiredWaitSeconds: wait time for locked episode direct-link unlock
        ===================================================================== */
     var NF_CONFIG = {
       siteName: 'NatokFlix',
       siteNameBn: 'নাটকফ্লিক্স',
-      monetagEnabled: true,
-      monetagScriptUrl: 'https://quge5.com/88/tag.min.js',
-      monetagZoneId: '324691',
-      defaultDirectAdLink: 'https://asiafilm.org/4/d65d7b18dbba53fd19e9731c311b2d68',
+      defaultDirectAdLink: '',
       requiredWaitSeconds: 25,
       defaultLanguage: 'en',
       unlockPolicy: 'persistent', // 'persistent' (localStorage) or 'session' (sessionStorage)
@@ -1168,19 +1272,6 @@
       return null;
     }
 
-    /* Monetag Master Script Loader */
-    function loadMonetag() {
-      if (!NF_CONFIG.monetagEnabled) return;
-      if (document.querySelector('script[data-nf-monetag="true"]')) return;
-      var s = document.createElement('script');
-      s.src = NF_CONFIG.monetagScriptUrl;
-      s.dataset.zone = NF_CONFIG.monetagZoneId;
-      s.async = true;
-      s.setAttribute('data-cfasync', 'false');
-      s.setAttribute('data-nf-monetag', 'true');
-      document.head.appendChild(s);
-    }
-
     function applyStaticTranslations() {
       var siteEl = document.getElementById('nf-site-name');
       if (siteEl) siteEl.textContent = lang === 'bn' ? NF_CONFIG.siteNameBn : NF_CONFIG.siteName;
@@ -1230,6 +1321,63 @@
     var allDramas = [];
     var activeCategory = 'All';
     var searchTerm = '';
+    var activeSlide = 0;
+    var sliderPaused = false;
+    var sliderTimer = null;
+    var sliderDramas = [];
+    var touchStartX = null;
+
+    function clearSliderTimer() {
+      if (sliderTimer) {
+        clearInterval(sliderTimer);
+        sliderTimer = null;
+      }
+    }
+
+    function getSliderDramas(list) {
+      var seen = {};
+      var ordered = [];
+      function addIfNew(d) {
+        if (!d) return;
+        var key = String(d.id || d.postUrl || d.title || '');
+        if (!key || seen[key]) return;
+        seen[key] = true;
+        ordered.push(d);
+      }
+      list.filter(function (d) { return !!d.isFeatured; }).forEach(addIfNew);
+      list.filter(function (d) { return !!d.isTrending; }).forEach(addIfNew);
+      list.forEach(addIfNew);
+      return ordered.slice(0, 8);
+    }
+
+    function updateSliderUI(heroSlot) {
+      if (!heroSlot) return;
+      var track = heroSlot.querySelector('.nf-slider-track');
+      if (track) {
+        track.style.transform = 'translateX(-' + (activeSlide * 100) + '%)';
+      }
+      var dots = heroSlot.querySelectorAll('.nf-slider-dot');
+      dots.forEach(function (dot, idx) {
+        if (idx === activeSlide) {
+          dot.classList.add('active');
+          dot.setAttribute('aria-selected', 'true');
+        } else {
+          dot.classList.remove('active');
+          dot.setAttribute('aria-selected', 'false');
+        }
+      });
+    }
+
+    function startSliderTimer(heroSlot) {
+      clearSliderTimer();
+      if (sliderDramas.length <= 1 || sliderPaused) return;
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      sliderTimer = setInterval(function () {
+        if (document.hidden || sliderPaused || sliderDramas.length <= 1) return;
+        activeSlide = (activeSlide + 1) % sliderDramas.length;
+        updateSliderUI(heroSlot);
+      }, 3000);
+    }
 
     function renderHome() {
       var heroSlot = document.getElementById('nf-hero-slot');
@@ -1267,30 +1415,130 @@
         return hay.indexOf(q) !== -1;
       });
 
-      // Hero (featured or latest)
+      // Hero Slider (featured -> trending -> remaining, max 8)
+      clearSliderTimer();
       if (!q && activeCategory === 'All' && allDramas.length > 0) {
-        var hero = allDramas.find(function (d) { return d.isFeatured; }) || allDramas[0];
-        var hTitle = getLocalizedField(hero, 'title', 'titleBn');
-        var hDesc = getLocalizedField(hero, 'description', 'descriptionBn');
-        var hBg = safeUrl(hero.coverUrl) || safeUrl(hero.posterUrl);
-        var epLen = Array.isArray(hero.episodes) ? hero.episodes.length : 0;
-        var stText = hero.status === 'Completed' ? t('completed') : t('ongoing');
+        sliderDramas = getSliderDramas(allDramas);
+        if (activeSlide >= sliderDramas.length) activeSlide = 0;
+
+        var slidesHtml = sliderDramas.map(function (hero, idx) {
+          var hTitle = getLocalizedField(hero, 'title', 'titleBn');
+          var hDesc = getLocalizedField(hero, 'description', 'descriptionBn');
+          var hBg = safeUrl(hero.coverUrl) || safeUrl(hero.posterUrl);
+          var epLen = Array.isArray(hero.episodes) ? hero.episodes.length : 0;
+          var stText = hero.status === 'Completed' ? t('completed') : t('ongoing');
+          var titleTag = idx === 0 ? 'h1' : 'h2';
+          return (
+            '<article class="nf-hero nf-slide">' +
+            (hBg ? '<img class="nf-hero-bg" src="' + esc(hBg) + '" alt="' + esc(hTitle) + '" referrerpolicy="no-referrer"/>' : '') +
+            '<div class="nf-hero-overlay"></div>' +
+            '<div class="nf-hero-content">' +
+            '<div class="nf-meta-row">' +
+            '<span class="nf-badge">' + esc(hero.category || 'Drama') + '</span>' +
+            '<span class="nf-badge nf-badge-green">' + esc(stText) + '</span>' +
+            (hero.releaseYear ? '<span>' + esc(hero.releaseYear) + '</span>' : '') +
+            '<span>&#8226; ' + esc(epLen) + ' ' + esc(t('episodes')) + '</span>' +
+            '</div>' +
+            '<' + titleTag + ' class="nf-hero-title">' + esc(hTitle) + '</' + titleTag + '>' +
+            (hDesc ? '<p class="nf-hero-desc">' + esc(hDesc) + '</p>' : '') +
+            '<a class="nf-btn-primary" href="' + esc(hero.postUrl) + '">&#9654; ' + esc(t('watchNow')) + '</a>' +
+            '</div></article>'
+          );
+        }).join('');
+
+        var controlsHtml = '';
+        if (sliderDramas.length > 1) {
+          var dotsHtml = sliderDramas.map(function (d, idx) {
+            var dTitle = getLocalizedField(d, 'title', 'titleBn') || ('Slide ' + (idx + 1));
+            var isAct = idx === activeSlide;
+            return '<button type="button" role="tab" aria-selected="' + (isAct ? 'true' : 'false') + '" aria-label="' + esc(dTitle) + '" class="nf-slider-dot' + (isAct ? ' active' : '') + '" data-slide-idx="' + idx + '"></button>';
+          }).join('');
+          controlsHtml =
+            '<button type="button" class="nf-slider-arrow nf-slider-prev" aria-label="Previous slide">' +
+            '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>' +
+            '</button>' +
+            '<button type="button" class="nf-slider-arrow nf-slider-next" aria-label="Next slide">' +
+            '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>' +
+            '</button>' +
+            '<div class="nf-slider-dots" role="tablist" aria-label="Featured dramas">' + dotsHtml + '</div>';
+        }
+
         heroSlot.innerHTML =
-          '<section class="nf-hero">' +
-          (hBg ? '<img class="nf-hero-bg" src="' + esc(hBg) + '" alt="' + esc(hTitle) + '" referrerpolicy="no-referrer"/>' : '') +
-          '<div class="nf-hero-overlay"></div>' +
-          '<div class="nf-hero-content">' +
-          '<div class="nf-meta-row">' +
-          '<span class="nf-badge">' + esc(hero.category || 'Drama') + '</span>' +
-          '<span class="nf-badge nf-badge-green">' + esc(stText) + '</span>' +
-          (hero.releaseYear ? '<span>' + esc(hero.releaseYear) + '</span>' : '') +
-          '<span>&#8226; ' + esc(epLen) + ' ' + esc(t('episodes')) + '</span>' +
+          '<section class="nf-slider-viewport" aria-roledescription="carousel">' +
+          '<div class="nf-slider-track" style="transform:translateX(-' + (activeSlide * 100) + '%);">' +
+          slidesHtml +
           '</div>' +
-          '<h1 class="nf-hero-title">' + esc(hTitle) + '</h1>' +
-          (hDesc ? '<p class="nf-hero-desc">' + esc(hDesc) + '</p>' : '') +
-          '<a class="nf-btn-primary" href="' + esc(hero.postUrl) + '">&#9654; ' + esc(t('watchNow')) + '</a>' +
-          '</div></section>';
+          controlsHtml +
+          '</section>';
+
+        var viewport = heroSlot.querySelector('.nf-slider-viewport');
+        if (viewport && sliderDramas.length > 1) {
+          var prevBtn = viewport.querySelector('.nf-slider-prev');
+          var nextBtn = viewport.querySelector('.nf-slider-next');
+          if (prevBtn) {
+            prevBtn.addEventListener('click', function () {
+              activeSlide = (activeSlide - 1 + sliderDramas.length) % sliderDramas.length;
+              updateSliderUI(heroSlot);
+              startSliderTimer(heroSlot);
+            });
+          }
+          if (nextBtn) {
+            nextBtn.addEventListener('click', function () {
+              activeSlide = (activeSlide + 1) % sliderDramas.length;
+              updateSliderUI(heroSlot);
+              startSliderTimer(heroSlot);
+            });
+          }
+          viewport.querySelectorAll('.nf-slider-dot').forEach(function (dot) {
+            dot.addEventListener('click', function () {
+              var idx = Number(dot.getAttribute('data-slide-idx'));
+              if (!isNaN(idx)) {
+                activeSlide = idx;
+                updateSliderUI(heroSlot);
+                startSliderTimer(heroSlot);
+              }
+            });
+          });
+          viewport.addEventListener('mouseenter', function () {
+            sliderPaused = true;
+            clearSliderTimer();
+          });
+          viewport.addEventListener('mouseleave', function () {
+            sliderPaused = false;
+            startSliderTimer(heroSlot);
+          });
+          viewport.addEventListener('touchstart', function (e) {
+            if (e.changedTouches && e.changedTouches[0]) {
+              touchStartX = e.changedTouches[0].clientX;
+            }
+            sliderPaused = true;
+            clearSliderTimer();
+          }, { passive: true });
+          viewport.addEventListener('touchend', function (e) {
+            if (touchStartX !== null && e.changedTouches && e.changedTouches[0]) {
+              var delta = e.changedTouches[0].clientX - touchStartX;
+              if (delta < -45) {
+                activeSlide = (activeSlide + 1) % sliderDramas.length;
+                updateSliderUI(heroSlot);
+              } else if (delta > 45) {
+                activeSlide = (activeSlide - 1 + sliderDramas.length) % sliderDramas.length;
+                updateSliderUI(heroSlot);
+              }
+            }
+            touchStartX = null;
+            sliderPaused = false;
+            startSliderTimer(heroSlot);
+          }, { passive: true });
+          viewport.addEventListener('touchcancel', function () {
+            touchStartX = null;
+            sliderPaused = false;
+            startSliderTimer(heroSlot);
+          }, { passive: true });
+
+          startSliderTimer(heroSlot);
+        }
       } else {
+        sliderDramas = [];
         heroSlot.innerHTML = '';
       }
 
@@ -1655,7 +1903,6 @@
 
     /* ================= BOOTSTRAP ================= */
     applyStaticTranslations();
-    loadMonetag();
 
     var langBtn = document.getElementById('nf-lang-toggle');
     if (langBtn) {

@@ -108,7 +108,7 @@ export function HomePage() {
 
     const timer = window.setInterval(() => {
       setActiveSlide((prev) => (prev + 1) % sliderDramas.length);
-    }, 5000);
+    }, 3000);
     return () => window.clearInterval(timer);
   }, [isSliderPaused, sliderDramas.length]);
 
