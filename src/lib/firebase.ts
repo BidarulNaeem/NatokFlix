@@ -2,10 +2,21 @@ import { initializeApp } from 'firebase/app';
 import { GoogleAuthProvider, getAuth } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
-import firebaseConfig from '../../firebase-applet-config.json';
+
+const firebaseConfig = {
+  apiKey: 'AIzaSyDJgjnVhJjZiPJQfpfQmJy621ei3GwZa1g',
+  authDomain: 'natokflix.firebaseapp.com',
+  projectId: 'natokflix',
+  storageBucket: 'natokflix.firebasestorage.app',
+  messagingSenderId: '154220931915',
+  appId: '1:154220931915:web:600f92cf1fd38690ff56ce',
+  measurementId: 'G-H8P1QQXD4W',
+};
+
+export const FIRESTORE_DATABASE_ID = 'ai-studio-404d495d-1c24-41ed-9bbd-272a5cae9c15';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = getFirestore(app, FIRESTORE_DATABASE_ID);
 export const auth = getAuth(app);
 export const storage = getStorage(app);
 

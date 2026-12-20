@@ -31,16 +31,7 @@ function getFirebaseProjectId(): string {
   const fromEnv = cleanEnvValue(process.env.FIREBASE_PROJECT_ID);
   if (fromEnv) return fromEnv;
 
-  try {
-    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (fs.existsSync(configPath)) {
-      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf-8')) as { projectId?: string };
-      if (parsed.projectId) return parsed.projectId;
-    }
-  } catch {
-    // Fall back to default project ID
-  }
-  return 'gen-lang-client-0305117909';
+  return 'natokflix';
 }
 
 function extractBearerToken(req: Request): string | null {

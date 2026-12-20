@@ -30,18 +30,18 @@ function buildCountdownCopy(language, remaining) {
 function buildCompletionCopy(language) {
   if (language === 'bn') {
     return {
-      title: '✓ ১৫ সেকেন্ড শেষ! ক্যাপচা পূরণ করুন',
+      title: '✓ ২৫ সেকেন্ড শেষ! ক্যাপচা পূরণ করুন',
       body: 'এখানে ট্যাপ করে ফিরে যান এবং যোগফল ক্যাপচা পূরণ করে ভিডিও দেখুন।',
     };
   }
   if (language === 'hi') {
     return {
-      title: '✓ 15 सेकंड पूरे! कैप्चा भरें',
+      title: '✓ 25 सेकंड पूरे! कैप्चा भरें',
       body: 'यहाँ टैप करके वापस जाएं और जोड़ कैप्चा भरकर वीडियो देखें।',
     };
   }
   return {
-    title: '✓ 15s Complete! Solve Captcha',
+    title: '✓ 25s Complete! Solve Captcha',
     body: 'Tap here to return and solve the sum captcha to unlock your video.',
   };
 }
@@ -84,7 +84,7 @@ self.addEventListener('message', (event) => {
     const durationSeconds =
       typeof data.durationSeconds === 'number' && data.durationSeconds > 0
         ? Math.min(60, Math.round(data.durationSeconds))
-        : 15;
+        : 25;
     const language = typeof data.language === 'string' ? data.language : 'en';
     const endAt = Date.now() + durationSeconds * 1000;
 

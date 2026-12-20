@@ -173,7 +173,7 @@ interface DirectVisitState {
   };
 }
 
-const REQUIRED_AD_WAIT_SECONDS = 15;
+const REQUIRED_AD_WAIT_SECONDS = 25;
 const REQUIRED_AD_WAIT_MS = REQUIRED_AD_WAIT_SECONDS * 1000;
 
 export function UnlockEpisodeModal({
@@ -199,7 +199,7 @@ export function UnlockEpisodeModal({
   const [browserTimerConfirmed, setBrowserTimerConfirmed] = useState(false);
   const [requestingPermission, setRequestingPermission] = useState(false);
 
-  // Step 2 & 3: Direct-link 15s browser countdown -> Sum Captcha
+  // Step 2 & 3: Direct-link 25s browser countdown -> Sum Captcha
   const [directVisitPhase, setDirectVisitPhase] = useState<'idle' | 'counting' | 'completed'>('idle');
   const [adLaunchedS2S, setAdLaunchedS2S] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState(REQUIRED_AD_WAIT_SECONDS);
@@ -330,10 +330,10 @@ export function UnlockEpisodeModal({
     setCaptchaError(null);
     setEarlyClosedWarning(
       language === 'bn'
-        ? 'সতর্কবার্তা: ১৫ সেকেন্ড পূর্ণ হওয়ার আগেই আপনি বিজ্ঞাপনের পেজ থেকে ফিরে এসেছেন বা কেটে দিয়েছেন! ভিডিও আনলক হয়নি। আনলক করতে পুনরায় বিজ্ঞাপনে গিয়ে পুরো ১৫ সেকেন্ড সেখানে অবস্থান করুন।'
+        ? 'সতর্কবার্তা: ২৫ সেকেন্ড পূর্ণ হওয়ার আগেই আপনি বিজ্ঞাপনের পেজ থেকে ফিরে এসেছেন বা কেটে দিয়েছেন! ভিডিও আনলক হয়নি। আনলক করতে পুনরায় বিজ্ঞাপনে গিয়ে পুরো ২৫ সেকেন্ড সেখানে অবস্থান করুন।'
         : language === 'hi'
-          ? 'चेतावनी: 15 सेकंड पूरे होने से पहले ही आप विज्ञापन पेज से वापस आ गए या उसे बंद कर दिया! एपिसोड अनलॉक नहीं हुआ। अनलॉक करने के लिए विज्ञापन फिर से खोलें और पूरे 15 सेकंड वहीं रहें।'
-          : 'Warning: You returned or closed the ad page before the 15-second countdown finished. The episode remains locked. Reopen the ad and stay on that page for the full 15 seconds.',
+          ? 'चेतावनी: 25 सेकंड पूरे होने से पहले ही आप विज्ञापन पेज से वापस आ गए या उसे बंद कर दिया! एपिसोड अनलॉक नहीं हुआ। अनलॉक करने के लिए विज्ञापन फिर से खोलें और पूरे 25 सेकंड वहीं रहें।'
+          : 'Warning: You returned or closed the ad page before the 25-second countdown finished. The episode remains locked. Reopen the ad and stay on that page for the full 25 seconds.',
     );
   }, [episode.id, language, resetAttemptTracking]);
 
@@ -435,10 +435,10 @@ export function UnlockEpisodeModal({
       msg.textContent =
         phase === 'completed'
           ? language === 'bn'
-            ? '১৫ সেকেন্ড শেষ! এখন NatokFlix-এ ফিরে যোগফল ক্যাপচা পূরণ করুন।'
+            ? '২৫ সেকেন্ড শেষ! এখন NatokFlix-এ ফিরে যোগফল ক্যাপচা পূরণ করুন।'
             : language === 'hi'
-              ? '15 सेकंड पूरे! अब NatokFlix पर लौटकर जोड़ कैप्चा भरें।'
-              : '15s complete! Return to NatokFlix to solve the sum captcha.'
+              ? '25 सेकंड पूरे! अब NatokFlix पर लौटकर जोड़ कैप्चा भरें।'
+              : '25s complete! Return to NatokFlix to solve the sum captcha.'
           : language === 'bn'
             ? `বিজ্ঞাপন দেখুন: আর ${secsLeft} সেকেন্ড বাকি...`
             : language === 'hi'
@@ -616,7 +616,7 @@ export function UnlockEpisodeModal({
         return;
       }
 
-      // If user returned to NatokFlix after visiting the ad tab briefly (< 15s), fail immediately
+      // If user returned to NatokFlix after visiting the ad tab briefly (< 25s), fail immediately
       if (
         isFocusReturnEvent &&
         !awayNow &&
@@ -710,10 +710,10 @@ export function UnlockEpisodeModal({
       if (!swCountdownActiveRef.current) {
         showSafeBrowserNotification(
           language === 'bn'
-            ? '✓ ১৫ সেকেন্ড শেষ! ক্যাপচা পূরণ করুন'
+            ? '✓ ২৫ সেকেন্ড শেষ! ক্যাপচা পূরণ করুন'
             : language === 'hi'
-              ? '✓ 15 सेकंड पूरे! कैप्चा भरें'
-              : '✓ 15s Complete! Solve Captcha',
+              ? '✓ 25 सेकंड पूरे! कैप्चा भरें'
+              : '✓ 25s Complete! Solve Captcha',
           language === 'bn'
             ? 'এখানে ট্যাপ করে ফিরে যান এবং যোগফল ক্যাপচা পূরণ করে ভিডিও দেখুন।'
             : language === 'hi'
@@ -738,7 +738,7 @@ export function UnlockEpisodeModal({
     renderPipContent,
   ]);
 
-  // Focus the sum captcha input automatically once 15 seconds finish
+  // Focus the sum captcha input automatically once 25 seconds finish
   useEffect(() => {
     if (directVisitPhase === 'completed') {
       window.setTimeout(() => {
@@ -771,10 +771,10 @@ export function UnlockEpisodeModal({
     } else if (directVisitPhase === 'completed') {
       document.title =
         language === 'bn'
-          ? '✓ ১৫ সেকেন্ড শেষ — ক্যাপচা পূরণ করুন'
+          ? '✓ ২৫ সেকেন্ড শেষ — ক্যাপচা পূরণ করুন'
           : language === 'hi'
-            ? '✓ 15 सेकंड पूरे — कैप्चा भरें'
-            : '✓ 15s Complete — Solve Captcha';
+            ? '✓ 25 सेकंड पूरे — कैप्चा भरें'
+            : '✓ 25s Complete — Solve Captcha';
     }
   }, [directVisitPhase, language, remainingSeconds]);
 
@@ -1054,7 +1054,7 @@ export function UnlockEpisodeModal({
           </button>
         </div>
 
-        {/* Red Warning Banner when visitor returned / closed ad before 15s */}
+        {/* Red Warning Banner when visitor returned / closed ad before 25s */}
         {earlyClosedWarning && (
           <div
             role="alert"
@@ -1125,15 +1125,15 @@ export function UnlockEpisodeModal({
               <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
                 {isCurrentlyOnAdTab
                   ? language === 'bn'
-                    ? 'ব্রাউজারে ১৫ সেকেন্ড কাউন্টডাউন চলছে — শেষ হলেই যোগফল ক্যাপচা আসবে...'
+                    ? 'ব্রাউজারে ২৫ সেকেন্ড কাউন্টডাউন চলছে — শেষ হলেই যোগফল ক্যাপচা আসবে...'
                     : language === 'hi'
-                      ? 'ब्राउज़र में 15 सेकंड काउंटडाउन चल रहा है — पूरा होते ही जोड़ कैप्चा आएगा...'
-                      : 'Browser countdown running — the sum captcha will appear once 15s finish...'
+                      ? 'ब्राउज़र में 25 सेकंड काउंटडाउन चल रहा है — पूरा होते ही जोड़ कैप्चा आएगा...'
+                      : 'Browser countdown running — the sum captcha will appear once 25s finish...'
                   : language === 'bn'
-                    ? 'বিজ্ঞাপনের পেজটি নতুন ট্যাবে খুলেছে। টাইমার চালু রাখতে ও যোগফল ক্যাপচা পেতে পুরো ১৫ সেকেন্ড ওই বিজ্ঞাপনের পেজেই থাকুন — ১৫ সেকেন্ডের আগে ফিরে এলে আনলক হবে না।'
+                    ? 'বিজ্ঞাপনের পেজটি নতুন ট্যাবে খুলেছে। টাইমার চালু রাখতে ও যোগফল ক্যাপচা পেতে পুরো ২৫ সেকেন্ড ওই বিজ্ঞাপনের পেজেই থাকুন — ২৫ সেকেন্ডের আগে ফিরে এলে আনলক হবে না।'
                     : language === 'hi'
-                      ? 'विज्ञापन नए टैब में खुला है। जोड़ कैप्चा पाने के लिए पूरे 15 सेकंड उसी विज्ञापन पेज पर बने रहें — 15 सेकंड से पहले वापस आने पर अनलॉक रद्द हो जाएगा।'
-                      : 'The ad opened in a new tab. Stay on that ad page for the full 15 seconds to unlock the addition captcha — returning early cancels unlock.'}
+                      ? 'विज्ञापन नए टैब में खुला है। जोड़ कैप्चा पाने के लिए पूरे 25 सेकंड उसी विज्ञापन पेज पर बने रहें — 25 सेकंड से पहले वापस आने पर अनलॉक रद्द हो जाएगा।'
+                      : 'The ad opened in a new tab. Stay on that ad page for the full 25 seconds to unlock the addition captcha — returning early cancels unlock.'}
               </p>
 
               {pipActive && (
@@ -1184,10 +1184,10 @@ export function UnlockEpisodeModal({
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>
                   {language === 'bn'
-                    ? '১৫ সেকেন্ড দেখা সম্পন্ন হয়েছে!'
+                    ? '২৫ সেকেন্ড দেখা সম্পন্ন হয়েছে!'
                     : language === 'hi'
-                      ? '15 सेकंड का विज्ञापन पूरा हो गया है!'
-                      : '15-second ad visit verified!'}
+                      ? '25 सेकंड का विज्ञापन पूरा हो गया है!'
+                      : '25-second ad visit verified!'}
                 </span>
               </div>
               <p className="text-xs text-zinc-300 leading-relaxed">
@@ -1297,10 +1297,10 @@ export function UnlockEpisodeModal({
           <>
             <p className="text-sm text-zinc-300 leading-relaxed">
               {language === 'bn'
-                ? 'ভিডিও আনলক করতে প্রথমে ১ ক্লিকে ব্রাউজার কাউন্টডাউন পারমিশন চালু করুন, এরপর বিজ্ঞাপনের লিংকে গিয়ে পুরো ১৫ সেকেন্ড থাকুন। ১৫ সেকেন্ড পর একটি যোগফল ক্যাপচা আসবে—সেটি পূরণ করলেই ভিডিও চালু হবে।'
+                ? 'ভিডিও আনলক করতে প্রথমে ১ ক্লিকে ব্রাউজার কাউন্টডাউন পারমিশন চালু করুন, এরপর বিজ্ঞাপনের লিংকে গিয়ে পুরো ২৫ সেকেন্ড থাকুন। ২৫ সেকেন্ড পর একটি যোগফল ক্যাপচা আসবে—সেটি পূরণ করলেই ভিডিও চালু হবে।'
                 : language === 'hi'
-                  ? 'वीडियो अनलॉक करने के लिए पहले 1 क्लिक में ब्राउज़र काउंटडाउन परमिशन चालू करें, फिर विज्ञापन लिंक पर पूरे 15 सेकंड रुकें। 15 सेकंड बाद एक जोड़ कैप्चा आएगा—उसे भरते ही वीडियो चल जाएगा।'
-                  : 'First enable browser countdown permission in 1 click, then open the sponsored ad and stay for 15 seconds. After 15 seconds, solve the sum captcha to unlock the video.'}
+                  ? 'वीडियो अनलॉक करने के लिए पहले 1 क्लिक में ब्राउज़र काउंटडाउन परमिशन चालू करें, फिर विज्ञापन लिंक पर पूरे 25 सेकंड रुकें। 25 सेकंड बाद एक जोड़ कैप्चा आएगा—उसे भरते ही वीडियो चल जाएगा।'
+                  : 'First enable browser countdown permission in 1 click, then open the sponsored ad and stay for 25 seconds. After 25 seconds, solve the sum captcha to unlock the video.'}
             </p>
 
             {/* Step 1: Mandatory 1-Click Browser Countdown Permission */}
@@ -1340,10 +1340,10 @@ export function UnlockEpisodeModal({
                       <p className="text-xs text-zinc-300 leading-relaxed">
                         {countdownPermissionReady
                           ? language === 'bn'
-                            ? 'এখন নিচের "স্পন্সরড বিজ্ঞাপন দেখুন" বাটনে ক্লিক করে ১৫ সেকেন্ড অপেক্ষা করুন।'
+                            ? 'এখন নিচের "স্পন্সরড বিজ্ঞাপন দেখুন" বাটনে ক্লিক করে ২৫ সেকেন্ড অপেক্ষা করুন।'
                             : language === 'hi'
-                              ? 'अब नीचे "स्पॉन्सर्ड विज्ञापन देखें" पर क्लिक करें और 15 सेकंड प्रतीक्षा करें।'
-                              : 'Now click Open Sponsored Ad below and stay on that page for 15 seconds.'
+                              ? 'अब नीचे "स्पॉन्सर्ड विज्ञापन देखें" पर क्लिक करें और 25 सेकंड प्रतीक्षा करें।'
+                              : 'Now click Open Sponsored Ad below and stay on that page for 25 seconds.'
                           : notifPermission === 'denied'
                             ? language === 'bn'
                               ? 'ব্রাউজারে নোটিফিকেশন ব্লক করা আছে। ব্রাউজার অ্যাড্রেস বারের লক আইকন থেকে Notifications -> Allow দিন, অথবা নিচের ১-ক্লিক বাটনে ব্রাউজার টাইমার নিশ্চিত করুন।'
@@ -1351,10 +1351,10 @@ export function UnlockEpisodeModal({
                                 ? 'ब्राउज़र में नोटिफिकेशन ब्लॉक है। एड्रेस बार के लॉक आइकन से Notifications -> Allow करें, या नीचे 1-क्लिक से ब्राउज़र टाइमर चालू करें।'
                                 : 'Browser notifications are blocked. Allow Notifications in site settings, or confirm browser tab timer below.'
                             : language === 'bn'
-                              ? 'বিজ্ঞাপনের পেজে থাকাকালীন ব্রাউজারে ১৫ সেকেন্ড কাউন্টডাউন দেখার জন্য ১ ক্লিকে পারমিশন চালু করুন।'
+                              ? 'বিজ্ঞাপনের পেজে থাকাকালীন ব্রাউজারে ২৫ সেকেন্ড কাউন্টডাউন দেখার জন্য ১ ক্লিকে পারমিশন চালু করুন।'
                               : language === 'hi'
-                                ? 'विज्ञापन पेज पर रहते हुए ब्राउज़र में 15 सेकंड काउंटडाउन देखने के लिए 1 क्लिक में परमिशन चालू करें।'
-                                : 'Enable 1-click permission to display the 15-second countdown in your browser while viewing the ad.'}
+                                ? 'विज्ञापन पेज पर रहते हुए ब्राउज़र में 25 सेकंड काउंटडाउन देखने के लिए 1 क्लिक में परमिशन चालू करें।'
+                                : 'Enable 1-click permission to display the 25-second countdown in your browser while viewing the ad.'}
                       </p>
                     </div>
                   </div>

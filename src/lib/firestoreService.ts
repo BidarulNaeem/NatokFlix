@@ -994,7 +994,7 @@ export async function saveCampaignAdmin(
   const cleanDest = input.destinationUrl.trim().slice(0, SCHEMA_LIMITS.URL_MAX);
   const cleanDuration = Math.min(
     600,
-    Math.max(5, Math.floor(Number(input.rewardDurationSeconds) || 15)),
+    Math.max(5, Math.floor(Number(input.rewardDurationSeconds) || 25)),
   );
   const cleanActive = Boolean(input.isActive);
 

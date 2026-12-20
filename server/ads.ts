@@ -318,7 +318,7 @@ export interface DirectVisitTokenClaims {
 }
 
 const DIRECT_VISIT_TTL_MS = 10 * 60 * 1000;
-const DIRECT_VISIT_MIN_WAIT_MS = 14000;
+const DIRECT_VISIT_MIN_WAIT_MS = 24000;
 
 export function createDirectAdVisitToken(input: {
   dramaId: string;
@@ -349,7 +349,7 @@ export function createDirectAdVisitToken(input: {
   const sig = signPayload(encoded, UNLOCK_TOKEN_SECRET);
   return {
     visitToken: `${encoded}.${sig}`,
-    minWaitSeconds: 15,
+    minWaitSeconds: 25,
     expiresAt: claims.exp,
     captcha: { a: captchaA, b: captchaB },
   };
@@ -411,7 +411,7 @@ export function completeDirectAdVisit(
       ok: false,
       statusCode: 425,
       remainingMs: DIRECT_VISIT_MIN_WAIT_MS - elapsed,
-      error: 'Please view the sponsored ad page for the full 15 seconds before solving the captcha.',
+      error: 'Please view the sponsored ad page for the full 25 seconds before solving the captcha.',
     };
   }
 
