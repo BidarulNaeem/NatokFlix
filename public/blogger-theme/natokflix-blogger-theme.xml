@@ -782,6 +782,79 @@
       width: 100%;
       height: 100%;
       border: 0;
+      display: block;
+    }
+
+    .nf-player-stage:fullscreen,
+    .nf-player-stage:-webkit-full-screen,
+    .nf-player-stage:-moz-full-screen,
+    .nf-player-stage.nf-stage-cinema {
+      position: fixed !important;
+      inset: 0 !important;
+      top: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      bottom: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      height: 100dvh !important;
+      aspect-ratio: auto !important;
+      z-index: 99999 !important;
+      background: #000 !important;
+      border-radius: 0 !important;
+      margin: 0 !important;
+    }
+
+    .nf-player-stage iframe:fullscreen,
+    .nf-player-stage iframe:-webkit-full-screen,
+    .nf-player-stage video:fullscreen,
+    .nf-player-stage video:-webkit-full-screen {
+      width: 100% !important;
+      height: 100% !important;
+      border: 0 !important;
+    }
+
+    body.nf-fs-open {
+      overflow: hidden !important;
+    }
+
+    .nf-fs-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.18s ease;
+    }
+
+    .nf-fs-btn:hover {
+      background: var(--nf-accent);
+      border-color: var(--nf-accent);
+    }
+
+    .nf-fs-exit-float {
+      display: none;
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 100000;
+      background: rgba(0, 0, 0, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .nf-player-stage.nf-stage-cinema .nf-fs-exit-float,
+    .nf-player-stage:fullscreen .nf-fs-exit-float,
+    .nf-player-stage:-webkit-full-screen .nf-fs-exit-float {
+      display: inline-flex;
     }
 
     .nf-locked-stage {
@@ -1108,10 +1181,226 @@
       0% { background-position: 200% 0; }
       100% { background-position: -200% 0; }
     }
+
+    /* ================= BLOGGER LAYOUT SECTIONS & GADGETS ================= */
+    .nf-settings-hidden,
+    #nf-settings-data {
+      display: none !important;
+    }
+
+    .nf-settings-section {
+      margin: 0;
+      padding: 0;
+    }
+
+    .nf-menu-section .widget {
+      margin: 0;
+    }
+
+    .nf-menu-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 0 16px 10px;
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+
+    .nf-menu-links::-webkit-scrollbar {
+      display: none;
+    }
+
+    .nf-menu-link {
+      flex: 0 0 auto;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--nf-muted);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--nf-border);
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .nf-menu-link:hover {
+      color: #fff;
+      border-color: rgba(229, 9, 20, 0.5);
+      background: rgba(229, 9, 20, 0.12);
+    }
+
+    .nf-layout-slot {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .nf-layout-slot:empty,
+    .nf-layout-slot.nf-slot-empty {
+      display: none !important;
+      margin: 0 !important;
+    }
+
+    .nf-layout-slot .widget {
+      background: var(--nf-surface);
+      border: 1px solid var(--nf-border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      color: var(--nf-text);
+      overflow: hidden;
+      max-width: 100%;
+    }
+
+    .nf-layout-slot .widget img,
+    .nf-layout-slot .widget iframe,
+    .nf-layout-slot .widget video {
+      max-width: 100%;
+      border-radius: 8px;
+    }
+
+    .nf-layout-slot .widget h2,
+    .nf-layout-slot .widget .title {
+      font-family: 'Outfit', 'Hind Siliguri', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+      margin: 0 0 8px;
+      letter-spacing: 0.02em;
+    }
+
+    .nf-notice-section .widget {
+      background: linear-gradient(135deg, rgba(229, 9, 20, 0.14), rgba(20, 20, 25, 0.96));
+      border-color: rgba(229, 9, 20, 0.35);
+      font-size: 13px;
+      line-height: 1.55;
+      text-align: center;
+    }
+
+    .nf-ad-section .widget {
+      background: transparent;
+      border: none;
+      padding: 0;
+      text-align: center;
+    }
+
+    .nf-ad-bottom-section {
+      margin-top: 24px;
+      margin-bottom: 0;
+    }
+
+    .nf-footer-gadgets {
+      margin-bottom: 10px;
+    }
+
+    .nf-footer-gadgets:empty,
+    .nf-footer-gadgets.nf-slot-empty {
+      display: none !important;
+      margin: 0 !important;
+    }
+
+    .nf-footer-custom {
+      font-size: 13px;
+      color: var(--nf-muted);
+      line-height: 1.7;
+      margin-bottom: 6px;
+    }
+
+    .nf-footer-custom a {
+      color: #e4e4e7;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .nf-footer-custom a:hover {
+      color: var(--nf-accent-hover);
+    }
+
+    /* Clean Blogger Layout Tab Styling */
+    body#layout {
+      background: #f4f4f5 !important;
+      color: #18181b !important;
+      padding: 16px !important;
+      font-family: Arial, sans-serif !important;
+    }
+
+    body#layout .nf-nav,
+    body#layout .nf-main,
+    body#layout .nf-footer {
+      position: static !important;
+      background: transparent !important;
+      border: none !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      backdrop-filter: none !important;
+    }
+
+    body#layout .nf-nav-inner,
+    body#layout .nf-mobile-search,
+    body#layout #nf-home-app,
+    body#layout #nf-drama-app,
+    body#layout #nf-unlock-modal,
+    body#layout .nf-footer p {
+      display: none !important;
+    }
+
+    body#layout .nf-settings-hidden,
+    body#layout #nf-settings-data {
+      display: block !important;
+    }
+
+    body#layout .nf-container {
+      max-width: 100% !important;
+      padding: 0 !important;
+    }
+
+    body#layout .section {
+      display: block !important;
+      background: #fff !important;
+      border: 1px dashed #a1a1aa !important;
+      border-radius: 10px !important;
+      padding: 12px !important;
+      margin: 0 0 12px !important;
+    }
+
+    body#layout #nf-layout-settings:before,
+    body#layout #nf-layout-menu:before,
+    body#layout #nf-layout-notice:before,
+    body#layout #nf-layout-ad-top:before,
+    body#layout #main:before,
+    body#layout #nf-layout-ad-bottom:before,
+    body#layout #nf-layout-footer:before {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #dc2626;
+      margin-bottom: 8px;
+    }
+
+    body#layout #nf-layout-settings:before { content: '1. Theme Settings & Custom Scripts (Edit HTML1 to change speed, links, language)'; }
+    body#layout #nf-layout-menu:before { content: '2. Top Menu Links (Add Home, Telegram, Contact, etc.)'; }
+    body#layout #nf-layout-notice:before { content: '3. Announcement / Notice Bar (Top of page)'; }
+    body#layout #nf-layout-ad-top:before { content: '4. Top Banner / Ad Slot'; }
+    body#layout #main:before { content: '5. Blog Posts (Required - Do not remove Blog1)'; }
+    body#layout #nf-layout-ad-bottom:before { content: '6. Bottom Banner / Ad / Telegram Slot'; }
+    body#layout #nf-layout-footer:before { content: '7. Footer Text & Links'; }
   /*]]>*/</style>
 </head>
 
 <body>
+  <!-- Layout-Editable Settings & Custom Scripts Section -->
+  <b:section class='nf-settings-section' id='nf-layout-settings' showaddelement='yes'>
+    <b:widget id='HTML1' locked='false' title='Theme Settings (Edit Here)' type='HTML' version='1'>
+      <b:includable id='main'>
+        <div class='nf-settings-hidden' id='nf-settings-data'><data:content/></div>
+      </b:includable>
+    </b:widget>
+  </b:section>
+
   <!-- Navbar -->
   <header class='nf-nav'>
     <div class='nf-container nf-nav-inner'>
@@ -1133,6 +1422,20 @@
         <button class='nf-lang-btn' id='nf-lang-toggle' type='button'>EN</button>
       </div>
     </div>
+    <!-- Layout-Editable Top Menu Links -->
+    <b:section class='nf-menu-section' id='nf-layout-menu' showaddelement='yes'>
+      <b:widget id='LinkList1' locked='false' title='Top Menu Links' type='LinkList' version='1'>
+        <b:includable id='main'>
+          <b:if cond='data:links'>
+            <nav aria-label='Main menu' class='nf-menu-links'>
+              <b:loop values='data:links' var='link'>
+                <a class='nf-menu-link' expr:href='data:link.target'><data:link.name/></a>
+              </b:loop>
+            </nav>
+          </b:if>
+        </b:includable>
+      </b:widget>
+    </b:section>
     <div class='nf-mobile-search' id='nf-mobile-search-box'>
       <div class='nf-search-wrap'>
         <svg class='nf-search-icon' fill='none' stroke='currentColor' stroke-width='2' viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'>
@@ -1147,6 +1450,12 @@
   <!-- Main Content -->
   <main class='nf-main'>
     <div class='nf-container'>
+      <!-- Layout-Editable Announcement / Notice Bar -->
+      <b:section class='nf-layout-slot nf-notice-section' id='nf-layout-notice' showaddelement='yes'/>
+
+      <!-- Layout-Editable Top Banner / Ad Slot -->
+      <b:section class='nf-layout-slot nf-ad-section' id='nf-layout-ad-top' showaddelement='yes'/>
+
       <!-- Home / Catalog View Container -->
       <div id='nf-home-app' style='display:none;'>
         <div id='nf-hero-slot'/>
@@ -1185,6 +1494,9 @@
           </b:includable>
         </b:widget>
       </b:section>
+
+      <!-- Layout-Editable Bottom Banner / Ad / Telegram Slot -->
+      <b:section class='nf-layout-slot nf-ad-section nf-ad-bottom-section' id='nf-layout-ad-bottom' showaddelement='yes'/>
     </div>
   </main>
 
@@ -1202,7 +1514,17 @@
   <!-- Footer -->
   <footer class='nf-footer'>
     <div class='nf-container'>
-      <p>&#169; <span id='nf-year'>2026</span> <data:blog.title/> &#8212; <span id='nf-footer-copy'>Short Drama Streaming</span></p>
+      <!-- Layout-Editable Footer Content & Links -->
+      <b:section class='nf-footer-gadgets' id='nf-layout-footer' showaddelement='yes'>
+        <b:widget id='HTML2' locked='false' title='Footer Text &amp; Links' type='HTML' version='1'>
+          <b:includable id='main'>
+            <b:if cond='data:content'>
+              <div class='nf-footer-custom'><data:content/></div>
+            </b:if>
+          </b:includable>
+        </b:widget>
+      </b:section>
+      <p>&#169; <span id='nf-year'>2026</span> <span id='nf-footer-site'><data:blog.title/></span> &#8212; <span id='nf-footer-copy'>Short Drama Streaming</span></p>
     </div>
   </footer>
 
@@ -1213,18 +1535,109 @@
     'use strict';
 
     /* =====================================================================
-       NATOKFLIX BLOGGER SETTINGS (Edit only this block if needed)
-       - requiredWaitSeconds: wait time for locked episode direct-link unlock
+       NATOKFLIX BLOGGER SETTINGS
+       You can edit these directly from Blogger -> Layout -> Theme Settings
+       using simple "key = value" lines (no need to re-upload the theme!).
        ===================================================================== */
     var NF_CONFIG = {
       siteName: 'NatokFlix',
       siteNameBn: 'নাটকফ্লিক্স',
       defaultDirectAdLink: '',
       requiredWaitSeconds: 25,
+      sliderSeconds: 3,
       defaultLanguage: 'en',
       unlockPolicy: 'persistent', // 'persistent' (localStorage) or 'session' (sessionStorage)
-      categories: ['All', 'Romance', 'Thriller', 'Family Drama', 'Comedy', 'Mystery']
+      categories: ['All', 'Romance', 'Thriller', 'Family Drama', 'Comedy', 'Mystery'],
+      footerText: ''
     };
+
+    function parseLayoutSettingsText() {
+      var el = document.getElementById('nf-settings-data');
+      if (!el) return '';
+      var raw = String(el.innerHTML || '')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/(p|div|li|tr|h[1-6])>/gi, '\n')
+        .replace(/<[^>]+>/g, '');
+      var dec = document.createElement('textarea');
+      dec.innerHTML = raw;
+      return dec.value || '';
+    }
+
+    function applyLayoutSettings() {
+      var text = parseLayoutSettingsText();
+      if (!text.trim()) return;
+      var lines = text.split(/\r?\n/);
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i].trim();
+        if (!line || line.charAt(0) === '#' || line.indexOf('//') === 0) continue;
+        var eq = line.indexOf('=');
+        if (eq === -1) continue;
+        var key = line.slice(0, eq).trim().toLowerCase();
+        var val = line.slice(eq + 1).trim();
+        if (key === 'sitename' && val) {
+          NF_CONFIG.siteName = val;
+        } else if (key === 'sitenamebn' && val) {
+          NF_CONFIG.siteNameBn = val;
+        } else if (key === 'sliderseconds' || key === 'sliderspeed') {
+          var ss = parseInt(val, 10);
+          if (!isNaN(ss)) NF_CONFIG.sliderSeconds = Math.min(30, Math.max(2, ss));
+        } else if (key === 'requiredwaitseconds' || key === 'waitseconds') {
+          var ws = parseInt(val, 10);
+          if (!isNaN(ws)) NF_CONFIG.requiredWaitSeconds = Math.min(180, Math.max(5, ws));
+        } else if (key === 'defaultdirectadlink' || key === 'directadlink') {
+          if (!val || /^(none|off|false)$/i.test(val)) {
+            NF_CONFIG.defaultDirectAdLink = '';
+          } else if (/^https?:\/\//i.test(val)) {
+            NF_CONFIG.defaultDirectAdLink = val;
+          }
+        } else if (key === 'defaultlanguage' || key === 'language') {
+          var lv = val.toLowerCase();
+          if (lv === 'en' || lv === 'bn' || lv === 'hi') NF_CONFIG.defaultLanguage = lv;
+        } else if (key === 'unlockpolicy') {
+          var up = val.toLowerCase();
+          if (up === 'persistent' || up === 'session') NF_CONFIG.unlockPolicy = up;
+        } else if (key === 'categories' && val) {
+          var parts = val.split(',');
+          var clean = ['All'];
+          var seen = { 'all': true };
+          for (var c = 0; c < parts.length; c++) {
+            var item = parts[c].trim();
+            var low = item.toLowerCase();
+            if (item && !seen[low]) {
+              seen[low] = true;
+              clean.push(item);
+            }
+          }
+          if (clean.length > 1) NF_CONFIG.categories = clean;
+        } else if (key === 'footertext') {
+          NF_CONFIG.footerText = val;
+        }
+      }
+    }
+
+    function cleanEmptyLayoutSlots() {
+      var slots = document.querySelectorAll('.nf-layout-slot, .nf-footer-gadgets');
+      for (var i = 0; i < slots.length; i++) {
+        var slot = slots[i];
+        var widgets = slot.querySelectorAll('.widget');
+        var hasContent = false;
+        for (var w = 0; w < widgets.length; w++) {
+          var wg = widgets[w];
+          if (wg.querySelector('img,iframe,video,ins,script,a,svg,object,embed')) {
+            hasContent = true;
+            break;
+          }
+          if ((wg.textContent || '').trim().length > 0) {
+            hasContent = true;
+            break;
+          }
+        }
+        if (hasContent) slot.classList.remove('nf-slot-empty');
+        else slot.classList.add('nf-slot-empty');
+      }
+    }
+
+    applyLayoutSettings();
 
     var I18N = {
       en: {
@@ -1262,6 +1675,8 @@
         dubBadgeBn: 'BN DUB',
         dubBadgeHi: 'HI DUB',
         noDubMatch: 'No dramas found for this dubbing language yet.',
+        fullScreen: 'Full Screen',
+        exitFullScreen: 'Exit Full Screen',
         footer: 'Short Drama Streaming'
       },
       bn: {
@@ -1299,6 +1714,8 @@
         dubBadgeBn: 'বাংলা ডাব',
         dubBadgeHi: 'হিন্দি ডাব',
         noDubMatch: 'এই ডাবিং ভাষায় এখনো কোনো নাটক যুক্ত হয়নি।',
+        fullScreen: 'ফুল স্ক্রিন',
+        exitFullScreen: 'স্বাভাবিক স্ক্রিন',
         footer: 'শর্ট ড্রামা স্ট্রিমিং'
       },
       hi: {
@@ -1336,6 +1753,8 @@
         dubBadgeBn: 'बांग्ला डब',
         dubBadgeHi: 'हिन्दी डब',
         noDubMatch: 'इस डबिंग भाषा में अभी कोई ड्रामा उपलब्ध नहीं है।',
+        fullScreen: 'फुल स्क्रीन',
+        exitFullScreen: 'सामान्य स्क्रीन',
         footer: 'शॉर्ट ड्रामा स्ट्रीमिंग'
       }
     };
@@ -1419,7 +1838,7 @@
       if (yt) {
         var m = yt.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{6,})/);
         if (m && m[1]) {
-          return { type: 'iframe', url: 'https://www.youtube-nocookie.com/embed/' + m[1] + '?autoplay=1&rel=0' };
+          return { type: 'iframe', url: 'https://www.youtube-nocookie.com/embed/' + m[1] + '?autoplay=1&rel=0&fs=1&playsinline=1' };
         }
         return { type: 'iframe', url: yt };
       }
@@ -1433,8 +1852,11 @@
     }
 
     function applyStaticTranslations() {
+      var brandText = lang === 'bn' ? NF_CONFIG.siteNameBn : NF_CONFIG.siteName;
       var siteEl = document.getElementById('nf-site-name');
-      if (siteEl) siteEl.textContent = lang === 'bn' ? NF_CONFIG.siteNameBn : NF_CONFIG.siteName;
+      if (siteEl) siteEl.textContent = brandText;
+      var footerSiteEl = document.getElementById('nf-footer-site');
+      if (footerSiteEl) footerSiteEl.textContent = brandText;
       var langBtn = document.getElementById('nf-lang-toggle');
       if (langBtn) langBtn.textContent = lang === 'bn' ? 'বাংলা' : (lang === 'hi' ? 'हिन्दी' : 'EN');
       var sd = document.getElementById('nf-search-desktop');
@@ -1442,7 +1864,7 @@
       if (sd) sd.placeholder = t('search');
       if (sm) sm.placeholder = t('search');
       var fc = document.getElementById('nf-footer-copy');
-      if (fc) fc.textContent = t('footer');
+      if (fc) fc.textContent = NF_CONFIG.footerText || t('footer');
       var yr = document.getElementById('nf-year');
       if (yr) yr.textContent = String(new Date().getFullYear());
     }
@@ -1651,11 +2073,12 @@
       clearSliderTimer();
       if (sliderDramas.length <= 1 || sliderPaused) return;
       if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      var intervalMs = Math.min(30, Math.max(2, Number(NF_CONFIG.sliderSeconds) || 3)) * 1000;
       sliderTimer = setInterval(function () {
         if (document.hidden || sliderPaused || sliderDramas.length <= 1) return;
         activeSlide = (activeSlide + 1) % sliderDramas.length;
         updateSliderUI(heroSlot);
-      }, 3000);
+      }, intervalMs);
     }
 
     function renderHome() {
@@ -2087,6 +2510,7 @@
       var activeEpTitle = activeEp ? (getLocalizedField(activeEp, 'title', 'titleBn') || ('Episode ' + activeEp.episodeNumber)) : '';
       var activeUnlocked = activeEp ? isEpisodeUnlocked(drama.id, activeEp) : false;
 
+      var hasPlayable = false;
       if (!activeEp) {
         stageHtml = '<div class="nf-locked-stage"><p style="color:#a1a1aa;">' + esc(t('noVideo')) + '</p></div>';
       } else if (!activeUnlocked) {
@@ -2104,11 +2528,27 @@
         if (!resolved) {
           stageHtml = '<div class="nf-locked-stage"><p style="color:#a1a1aa;">' + esc(t('noVideo')) + '</p></div>';
         } else if (resolved.type === 'video') {
-          stageHtml = '<video src="' + esc(resolved.url) + '" controls="controls" autoplay="autoplay" playsinline="playsinline"></video>';
+          hasPlayable = true;
+          stageHtml = '<video id="nf-active-video" src="' + esc(resolved.url) + '" controls autoplay playsinline webkit-playsinline allowfullscreen></video>';
         } else {
-          stageHtml = '<iframe src="' + esc(resolved.url) + '" allowfullscreen="allowfullscreen" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" loading="eager"></iframe>';
+          hasPlayable = true;
+          stageHtml = '<iframe id="nf-active-iframe" src="' + esc(resolved.url) + '" frameborder="0" allowfullscreen webkitallowfullscreen mozallowfullscreen msallowfullscreen referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen *" loading="eager"></iframe>';
         }
       }
+
+      var exitFsFloatHtml = hasPlayable
+        ? '<button type="button" class="nf-fs-btn nf-fs-exit-float" id="nf-fs-exit-btn">' +
+          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>' +
+          '<span>' + esc(t('exitFullScreen')) + '</span>' +
+          '</button>'
+        : '';
+
+      var fsBtnHtml = hasPlayable
+        ? '<button type="button" class="nf-fs-btn" id="nf-fs-toggle-btn">' +
+          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>' +
+          '<span>' + esc(t('fullScreen')) + '</span>' +
+          '</button>'
+        : '';
 
       var epListHtml = episodes.map(function (ep, idx) {
         var unlocked = isEpisodeUnlocked(drama.id, ep);
@@ -2132,10 +2572,11 @@
         );
       }).join('');
 
+      document.body.classList.remove('nf-fs-open');
       container.innerHTML =
         '<a class="nf-back-link" href="/">&#8592; ' + esc(t('backHome')) + '</a>' +
         '<div class="nf-player-card">' +
-        '<div class="nf-player-stage">' + stageHtml + '</div>' +
+        '<div class="nf-player-stage" id="nf-player-stage">' + exitFsFloatHtml + stageHtml + '</div>' +
         '<div class="nf-player-info">' +
         '<div>' +
         '<div class="nf-now-playing">' + esc(activeEpTitle || dTitle) + '</div>' +
@@ -2144,6 +2585,7 @@
         (drama.category ? '<span>&#8226; ' + esc(drama.category) + '</span>' : '') +
         '</div>' +
         '</div>' +
+        fsBtnHtml +
         '</div>' +
         '</div>' +
         '<div class="nf-detail-grid">' +
@@ -2194,7 +2636,55 @@
           openUnlockModal(drama, activeEp, function () { renderDramaPage(); });
         });
       }
+
+      var fsToggleBtn = document.getElementById('nf-fs-toggle-btn');
+      var fsExitBtn = document.getElementById('nf-fs-exit-btn');
+      var stageEl = document.getElementById('nf-player-stage');
+
+      function enterPlayerFullscreen() {
+        if (!stageEl) return;
+        var req = stageEl.requestFullscreen || stageEl.webkitRequestFullscreen || stageEl.mozRequestFullScreen || stageEl.msRequestFullscreen;
+        if (req) {
+          try {
+            var res = req.call(stageEl);
+            if (res && typeof res.catch === 'function') {
+              res.catch(function () {
+                stageEl.classList.add('nf-stage-cinema');
+                document.body.classList.add('nf-fs-open');
+              });
+            }
+            return;
+          } catch (err) {}
+        }
+        stageEl.classList.add('nf-stage-cinema');
+        document.body.classList.add('nf-fs-open');
+      }
+
+      function exitPlayerFullscreen() {
+        var fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+        if (fsEl) {
+          var ex = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+          if (ex) {
+            try { ex.call(document); } catch (err) {}
+          }
+        }
+        if (stageEl) stageEl.classList.remove('nf-stage-cinema');
+        document.body.classList.remove('nf-fs-open');
+      }
+
+      if (fsToggleBtn) fsToggleBtn.addEventListener('click', enterPlayerFullscreen);
+      if (fsExitBtn) fsExitBtn.addEventListener('click', exitPlayerFullscreen);
     }
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        var stageEl = document.getElementById('nf-player-stage');
+        if (stageEl && stageEl.classList.contains('nf-stage-cinema')) {
+          stageEl.classList.remove('nf-stage-cinema');
+          document.body.classList.remove('nf-fs-open');
+        }
+      }
+    });
 
     function initSinglePost() {
       var bodyEl = document.getElementById('nf-single-post-body');
@@ -2304,6 +2794,7 @@
     }
 
     /* ================= BOOTSTRAP ================= */
+    cleanEmptyLayoutSlots();
     applyStaticTranslations();
 
     var langBtn = document.getElementById('nf-lang-toggle');
