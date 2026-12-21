@@ -1447,14 +1447,20 @@
       if (yr) yr.textContent = String(new Date().getFullYear());
     }
 
-    function parseDramaFromHtml(html) {
+    function normalizeSlug(val) {
+      return String(val || '').toLowerCase().trim().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+    }
+
+    function extractJsonBlockByClass(html, className) {
       if (!html) return null;
       var tmp = document.createElement('div');
       tmp.innerHTML = html;
-      var node = tmp.querySelector('script.nf-drama-data, div.nf-drama-data, pre.nf-drama-data');
+      var sel = 'script.' + className + ', div.' + className + ', pre.' + className;
+      var node = tmp.querySelector(sel);
       var text = node ? (node.textContent || node.innerText || '') : '';
       if (!text) {
-        var m = html.match(/nf-drama-data["'][^>]*>([\s\S]*?)<\/(?:script|div|pre)>/i);
+        var re = new RegExp(className + '["\'][^>]*>([\\s\\S]*?)<\\/(?:script|div|pre)>', 'i');
+        var m = html.match(re);
         if (m && m[1]) text = m[1];
       }
       if (!text) return null;
@@ -1466,10 +1472,100 @@
       for (var i = 0; i < candidates.length; i++) {
         try {
           var raw = JSON.parse(candidates[i]);
-          if (raw && typeof raw === 'object' && raw.title) return raw;
+          if (raw && typeof raw === 'object') return raw;
         } catch (e) {}
       }
       return null;
+    }
+
+    function parseDramaFromHtml(html) {
+      var raw = extractJsonBlockByClass(html, 'nf-drama-data');
+      if (raw && raw.title) return raw;
+      return null;
+    }
+
+    function parseEpisodeFromHtml(html) {
+      var raw = extractJsonBlockByClass(html, 'nf-episode-data');
+      if (raw && (raw.dramaSlug || raw.dramaId)) return raw;
+      return null;
+    }
+
+    function fetchAllBlogEntries() {
+      var collected = [];
+      function loadPage(startIndex) {
+        return fetch('/feeds/posts/default?alt=json&max-results=500&start-index=' + startIndex)
+          .then(function (r) { return r.json(); })
+          .then(function (json) {
+            var entries = (json && json.feed && json.feed.entry) || [];
+            collected = collected.concat(entries);
+            if (entries.length === 500 && collected.length < 2000) {
+              return loadPage(startIndex + 500);
+            }
+            return collected;
+          });
+      }
+      return loadPage(1);
+    }
+
+    function parseCatalogFromEntries(entries) {
+      var dramas = [];
+      var episodes = [];
+      (entries || []).forEach(function (entry) {
+        var content = (entry.content && entry.content.$t) || '';
+        var linkObj = (entry.link || []).find(function (l) { return l.rel === 'alternate'; });
+        var postUrl = linkObj ? linkObj.href : '#';
+        var entryId = String((entry.id && entry.id.$t) || '');
+
+        var drama = parseDramaFromHtml(content);
+        if (drama) {
+          drama.postUrl = postUrl;
+          drama.id = drama.id || drama.slug || entryId;
+          drama.slug = normalizeSlug(drama.slug || drama.title);
+          drama.episodes = Array.isArray(drama.episodes) ? drama.episodes.slice() : [];
+          dramas.push(drama);
+          return;
+        }
+
+        var ep = parseEpisodeFromHtml(content);
+        if (ep) {
+          ep.dramaSlug = normalizeSlug(ep.dramaSlug || '');
+          ep.postUrl = postUrl;
+          ep.episodeNumber = Number(ep.episodeNumber) || 1;
+          ep.title = ep.title || ('Episode ' + String(ep.episodeNumber).padStart(2, '0'));
+          ep._isExternal = true;
+          ep._updated = String((entry.updated && entry.updated.$t) || '');
+          episodes.push(ep);
+        }
+      });
+      return { dramas: dramas, episodes: episodes };
+    }
+
+    function mergeEpisodesIntoDrama(drama, extraEps) {
+      if (!drama) return [];
+      var dSlug = normalizeSlug(drama.slug || drama.title);
+      var dId = String(drama.id || '');
+      var byNum = {};
+      (Array.isArray(drama.episodes) ? drama.episodes : []).forEach(function (ep) {
+        var num = Number(ep.episodeNumber) || 0;
+        if (num > 0) byNum[num] = ep;
+      });
+      var matchedCount = 0;
+      (extraEps || []).forEach(function (ep) {
+        var epSlug = normalizeSlug(ep.dramaSlug || '');
+        var matches = (dSlug && epSlug && epSlug === dSlug) || (dId && ep.dramaId && String(ep.dramaId) === dId);
+        if (!matches) return;
+        var num = Number(ep.episodeNumber) || 0;
+        if (num <= 0) return;
+        if (!byNum[num] || !byNum[num]._isExternal || (ep._updated && ep._updated >= (byNum[num]._updated || ''))) {
+          byNum[num] = ep;
+        }
+        matchedCount += 1;
+      });
+      var merged = Object.keys(byNum).map(function (k) { return byNum[k]; }).sort(function (a, b) {
+        return (Number(a.episodeNumber) || 0) - (Number(b.episodeNumber) || 0);
+      });
+      drama._externalMergedCount = matchedCount;
+      return merged;
     }
 
     function getLocalizedField(obj, enKey, bnKey) {
@@ -1836,22 +1932,12 @@
       if (sd) sd.addEventListener('input', function () { onSearch(sd.value); });
       if (sm) sm.addEventListener('input', function () { onSearch(sm.value); });
 
-      fetch('/feeds/posts/default?alt=json&max-results=150')
-        .then(function (r) { return r.json(); })
-        .then(function (json) {
-          var entries = (json && json.feed && json.feed.entry) || [];
-          allDramas = [];
-          entries.forEach(function (entry) {
-            var content = (entry.content && entry.content.$t) || '';
-            var parsed = parseDramaFromHtml(content);
-            if (!parsed) return;
-            var linkObj = (entry.link || []).find(function (l) { return l.rel === 'alternate'; });
-            parsed.postUrl = linkObj ? linkObj.href : '#';
-            parsed.id = parsed.id || parsed.slug || String(entry.id && entry.id.$t || '');
-            parsed.episodes = Array.isArray(parsed.episodes) ? parsed.episodes.slice().sort(function (a, b) {
-              return (Number(a.episodeNumber) || 0) - (Number(b.episodeNumber) || 0);
-            }) : [];
-            allDramas.push(parsed);
+      fetchAllBlogEntries()
+        .then(function (entries) {
+          var catalog = parseCatalogFromEntries(entries);
+          allDramas = catalog.dramas.map(function (d) {
+            d.episodes = mergeEpisodesIntoDrama(d, catalog.episodes);
+            return d;
           });
           renderHome();
         })
@@ -2119,26 +2205,102 @@
       if (!bodyEl || !dramaApp) return;
 
       var parsed = parseDramaFromHtml(bodyEl.innerHTML);
-      if (!parsed) {
-        // Fallback for regular blog posts/pages (About, Privacy, etc.)
+      if (parsed) {
+        parsed.id = parsed.id || parsed.slug || 'drama';
+        parsed.slug = normalizeSlug(parsed.slug || parsed.title);
+        var baseEps = Array.isArray(parsed.episodes) ? parsed.episodes.slice().sort(function (a, b) {
+          return (Number(a.episodeNumber) || 0) - (Number(b.episodeNumber) || 0);
+        }) : [];
+        parsed.episodes = baseEps;
+        currentDrama = parsed;
+        activeEpIndex = 0;
         dramaApp.style.display = 'block';
-        dramaApp.innerHTML =
-          '<a class="nf-back-link" href="/">&#8592; ' + esc(t('backHome')) + '</a>' +
-          '<div class="nf-standard-article">' +
-          '<h1>' + esc(titleEl ? titleEl.textContent : '') + '</h1>' +
-          bodyEl.innerHTML +
-          '</div>';
+        renderDramaPage();
+
+        // Background-merge any standalone single-episode posts linked by dramaSlug/dramaId
+        fetchAllBlogEntries()
+          .then(function (entries) {
+            var catalog = parseCatalogFromEntries(entries);
+            var merged = mergeEpisodesIntoDrama(parsed, catalog.episodes);
+            if (parsed._externalMergedCount > 0) {
+              var prevSig = baseEps.map(function (e) { return e.episodeNumber + ':' + (e.embedUrl || '') + ':' + (e.isFree ? '1' : '0'); }).join('|');
+              var nextSig = merged.map(function (e) { return e.episodeNumber + ':' + (e.embedUrl || '') + ':' + (e.isFree ? '1' : '0'); }).join('|');
+              if (prevSig !== nextSig) {
+                var currentEpNum = (baseEps[activeEpIndex] && Number(baseEps[activeEpIndex].episodeNumber)) || 0;
+                parsed.episodes = merged;
+                var newIdx = merged.findIndex(function (e) { return Number(e.episodeNumber) === currentEpNum; });
+                activeEpIndex = newIdx >= 0 ? newIdx : 0;
+                renderDramaPage();
+              }
+            }
+          })
+          .catch(function () {});
         return;
       }
 
-      parsed.id = parsed.id || parsed.slug || 'drama';
-      parsed.episodes = Array.isArray(parsed.episodes) ? parsed.episodes.slice().sort(function (a, b) {
-        return (Number(a.episodeNumber) || 0) - (Number(b.episodeNumber) || 0);
-      }) : [];
-      currentDrama = parsed;
-      activeEpIndex = 0;
+      var singleEp = parseEpisodeFromHtml(bodyEl.innerHTML);
+      if (singleEp) {
+        dramaApp.style.display = 'block';
+        dramaApp.innerHTML = '<div class="nf-empty" style="margin-top:20px;">Loading episode...</div>';
+        var targetSlug = normalizeSlug(singleEp.dramaSlug || '');
+        var targetId = String(singleEp.dramaId || '');
+        var targetNum = Number(singleEp.episodeNumber) || 1;
+        fetchAllBlogEntries()
+          .then(function (entries) {
+            var catalog = parseCatalogFromEntries(entries);
+            var parentDrama = catalog.dramas.find(function (d) {
+              return (targetSlug && normalizeSlug(d.slug || d.title) === targetSlug) ||
+                     (targetId && String(d.id || '') === targetId);
+            });
+            if (!parentDrama) {
+              parentDrama = {
+                id: targetId || targetSlug || 'drama',
+                slug: targetSlug || 'drama',
+                title: singleEp.dramaTitle || singleEp.title || (titleEl ? titleEl.textContent : 'Drama'),
+                description: '',
+                category: 'Drama',
+                status: 'Ongoing',
+                episodes: []
+              };
+            }
+            var extraList = catalog.episodes.slice();
+            if (!extraList.some(function (e) {
+              return normalizeSlug(e.dramaSlug) === normalizeSlug(parentDrama.slug) && Number(e.episodeNumber) === targetNum;
+            })) {
+              extraList.push(singleEp);
+            }
+            parentDrama.episodes = mergeEpisodesIntoDrama(parentDrama, extraList);
+            currentDrama = parentDrama;
+            var foundIdx = parentDrama.episodes.findIndex(function (e) {
+              return Number(e.episodeNumber) === targetNum;
+            });
+            activeEpIndex = foundIdx >= 0 ? foundIdx : 0;
+            renderDramaPage();
+          })
+          .catch(function () {
+            currentDrama = {
+              id: targetId || targetSlug || 'drama',
+              slug: targetSlug || 'drama',
+              title: singleEp.dramaTitle || singleEp.title || (titleEl ? titleEl.textContent : 'Drama'),
+              description: '',
+              category: 'Drama',
+              status: 'Ongoing',
+              episodes: [singleEp]
+            };
+            activeEpIndex = 0;
+            renderDramaPage();
+          });
+        return;
+      }
+
+      // Fallback for regular blog posts/pages (About, Privacy, etc.)
       dramaApp.style.display = 'block';
-      renderDramaPage();
+      dramaApp.innerHTML =
+        '<a class="nf-back-link" href="/">&#8592; ' + esc(t('backHome')) + '</a>' +
+        '<div class="nf-standard-article">' +
+        '<h1>' + esc(titleEl ? titleEl.textContent : '') + '</h1>' +
+        bodyEl.innerHTML +
+        '</div>';
     }
 
     /* ================= BOOTSTRAP ================= */

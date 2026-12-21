@@ -26,7 +26,43 @@
     }
     .wrap { max-width: 900px; margin: 0 auto; }
     h1 { font-size: 24px; margin: 0 0 6px; }
-    .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 22px; }
+    .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 18px; }
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    @media (min-width: 640px) {
+      .tabs { grid-template-columns: 1fr 1fr; }
+    }
+    .tab-btn {
+      padding: 13px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .hint {
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: #a7f3d0;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 13px;
+      margin-bottom: 16px;
+      line-height: 1.6;
+    }
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -61,7 +97,28 @@
       font-family: inherit;
     }
     textarea { min-height: 76px; resize: vertical; }
-    .checks { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 8px; }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .chip {
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: #e4e4e7;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip.selected {
+      background: rgba(225, 29, 72, 0.2);
+      border-color: rgba(225, 29, 72, 0.7);
+      color: #fecdd3;
+    }
+    .checks { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 10px; }
     .checks label { display: inline-flex; align-items: center; gap: 7px; color: #fff; cursor: pointer; margin: 0; }
     .checks input { width: auto; }
     .ep-box {
@@ -90,11 +147,11 @@
       cursor: pointer;
     }
     .btn-primary { background: var(--accent); border-color: var(--accent); }
-    .btn-green { background: var(--green); border-color: var(--green); color: #052e16; }
+    .btn-green { background: var(--green); border-color: var(--green); color: #052e16; font-weight: 700; }
     .btn-danger { color: #fda4af; border-color: rgba(225, 29, 72, 0.4); padding: 6px 10px; font-size: 12px; }
     .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
     #output {
-      min-height: 180px;
+      min-height: 170px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 12px;
       line-height: 1.5;
@@ -105,110 +162,188 @@
       color: #6ee7b7;
       display: none;
     }
+    .hidden { display: none; }
+    .slug-badge {
+      display: inline-block;
+      margin-top: 8px;
+      font-size: 12px;
+      color: #fcd34d;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
     <h1>NatokFlix — Blogger Post Generator</h1>
-    <p class="sub">ড্রামা ও এপিসোডের তথ্য দিয়ে <strong>Generate &amp; Copy Code</strong> বাটনে ক্লিক করুন, তারপর Blogger → New Post → <strong>HTML View</strong> এ পেস্ট করে Publish করুন।</p>
+    <p class="sub">একটা একটা করে নতুন এপিসোড অথবা সম্পূর্ণ নতুন ড্রামা—সহজেই HTML কোড তৈরি করে Blogger-এর <strong>HTML View</strong>-এ পেস্ট করে Publish করুন।</p>
 
-    <div class="card">
-      <div class="grid grid-2">
-        <div>
-          <label>Drama Title (English) *</label>
-          <input id="title" placeholder="e.g. Supreme Master" />
-        </div>
-        <div>
-          <label>Drama Title (Bangla - Optional)</label>
-          <input id="titleBn" placeholder="যেমন: সুপ্রিম মাস্টার" />
-        </div>
-        <div>
-          <label>Category</label>
-          <select id="category">
-            <option value="Romance">Romance</option>
-            <option value="Thriller">Thriller</option>
-            <option value="Family Drama">Family Drama</option>
-            <option value="Comedy">Comedy</option>
-            <option value="Mystery">Mystery</option>
-          </select>
-        </div>
-        <div>
-          <label>Dubbing Language (ডাবিং ভাষা) *</label>
-          <select id="dubbingLanguage">
-            <option value="bn">Bengali Dub (বাংলা ডাব)</option>
-            <option value="hi">Hindi Dub (হিন্দি ডাব)</option>
-            <option value="en">English Dub (ইংরেজি ডাব)</option>
-          </select>
-        </div>
-        <div>
-          <label>Status</label>
-          <select id="status">
-            <option value="Ongoing">Ongoing</option>
-            <option value="Completed">Completed</option>
-          </select>
-        </div>
-        <div>
-          <label>Poster URL (2:3 Vertical) *</label>
-          <input id="posterUrl" placeholder="https://..." />
-        </div>
-        <div>
-          <label>Cover URL (16:9 Banner - Optional)</label>
-          <input id="coverUrl" placeholder="https://..." />
-        </div>
+    <div class="tabs">
+      <button type="button" class="tab-btn active" id="tab-single">+ 1টি নতুন এপিসোড (সবচেয়ে সহজ)</button>
+      <button type="button" class="tab-btn" id="tab-drama">নতুন ড্রামা শুরু করুন (Full Drama)</button>
+    </div>
+
+    <!-- ============ MODE 1: SINGLE EPISODE (FASTEST) ============ -->
+    <div id="mode-single">
+      <div class="hint">
+        <strong>কীভাবে কাজ করে:</strong> পুরোনো ড্রামা পোস্ট আর এডিট করতে হবে না! শুধু নিচে <strong>Drama Slug</strong> (যেমন: <code>supreme-master</code>) ও নতুন এপিসোডের লিংক দিয়ে <strong>Generate &amp; Copy</strong> করুন, তারপর ব্লগারে <strong>New Post → HTML View</strong>-এ পেস্ট করে Publish দিন। সাইট নিজে থেকেই এপিসোডটি ওই ড্রামার ভেতরে যুক্ত করে নেবে!
       </div>
 
-      <div class="grid grid-3" style="margin-top:12px;">
+      <div class="card">
         <div>
-          <label>Release Year</label>
-          <input id="releaseYear" type="number" value="2026" />
+          <label>Drama Slug (কোন ড্রামার এপিসোড?) *</label>
+          <input id="se-slug" placeholder="যেমন: supreme-master বা cute-baby-assists" />
+          <div class="chips" id="se-slug-chips"></div>
         </div>
-        <div>
-          <label>View Count</label>
-          <input id="viewCount" type="number" value="0" />
-        </div>
-        <div>
-          <label>Custom Slug (Optional)</label>
-          <input id="slug" placeholder="auto-from-title" />
-        </div>
-      </div>
 
-      <div style="margin-top:12px;">
-        <label>Description (English)</label>
-        <textarea id="description" placeholder="Short drama summary..."></textarea>
-      </div>
-      <div style="margin-top:12px;">
-        <label>Description (Bangla - Optional)</label>
-        <textarea id="descriptionBn" placeholder="বাংলা বিবরণ..."></textarea>
-      </div>
+        <div class="grid grid-3" style="margin-top:14px;">
+          <div>
+            <label>Episode Number *</label>
+            <input id="se-num" type="number" min="1" value="6" />
+          </div>
+          <div>
+            <label>Title (Optional)</label>
+            <input id="se-title" placeholder="auto: Episode 06" />
+          </div>
+          <div>
+            <label>Duration (Seconds)</label>
+            <input id="se-dur" type="number" min="0" value="0" />
+          </div>
+        </div>
 
-      <div class="checks">
-        <label><input id="isFeatured" type="checkbox" /> Featured on Hero Banner</label>
-        <label><input id="isTrending" type="checkbox" /> Trending</label>
+        <div class="grid grid-2" style="margin-top:12px;">
+          <div>
+            <label>Odysee / Embed Code বা URL (full &lt;iframe&gt; বা https://...)</label>
+            <input id="se-embed" placeholder="https://odysee.com/$/embed/... বা <iframe ...>" />
+          </div>
+          <div>
+            <label>YouTube URL (Optional)</label>
+            <input id="se-yt" placeholder="https://youtu.be/..." />
+          </div>
+        </div>
+
+        <div class="grid grid-2" style="margin-top:12px;align-items:end;">
+          <div>
+            <label>Direct Ad Link (শুধু Locked এপিসোডের জন্য)</label>
+            <input id="se-ad" placeholder="https://..." />
+          </div>
+          <div style="padding-bottom:8px;">
+            <label style="display:inline-flex;align-items:center;gap:8px;color:#fff;cursor:pointer;margin:0;">
+              <input id="se-free" type="checkbox" checked style="width:auto;" />
+              <span>Free Episode (আনচেক করলে 25s লক থাকবে)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="btn-green" id="se-generate-btn">Generate &amp; Copy Single Episode Code</button>
+        </div>
       </div>
     </div>
 
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-        <strong>Episodes (এপিসোড লিস্ট)</strong>
-        <button type="button" class="btn-primary" id="add-ep">+ Add Episode</button>
+    <!-- ============ MODE 2: FULL NEW DRAMA ============ -->
+    <div id="mode-drama" class="hidden">
+      <div class="card">
+        <div class="grid grid-2">
+          <div>
+            <label>Drama Title (English) *</label>
+            <input id="title" placeholder="e.g. Supreme Master" />
+          </div>
+          <div>
+            <label>Drama Title (Bangla - Optional)</label>
+            <input id="titleBn" placeholder="যেমন: সুপ্রিম মাস্টার" />
+          </div>
+          <div>
+            <label>Category</label>
+            <select id="category">
+              <option value="Romance">Romance</option>
+              <option value="Thriller">Thriller</option>
+              <option value="Family Drama">Family Drama</option>
+              <option value="Comedy">Comedy</option>
+              <option value="Mystery">Mystery</option>
+            </select>
+          </div>
+          <div>
+            <label>Dubbing Language (ডাবিং ভাষা) *</label>
+            <select id="dubbingLanguage">
+              <option value="bn">Bengali Dub (বাংলা ডাব)</option>
+              <option value="hi">Hindi Dub (হিন্দি ডাব)</option>
+              <option value="en">English Dub (ইংরেজি ডাব)</option>
+            </select>
+          </div>
+          <div>
+            <label>Status</label>
+            <select id="status">
+              <option value="Ongoing">Ongoing</option>
+              <option value="Completed">Completed</option>
+            </select>
+          </div>
+          <div>
+            <label>Poster URL (2:3 Vertical) *</label>
+            <input id="posterUrl" placeholder="https://..." />
+          </div>
+          <div>
+            <label>Cover URL (16:9 Banner - Optional)</label>
+            <input id="coverUrl" placeholder="https://..." />
+          </div>
+          <div>
+            <label>Custom Slug (Optional — মনে রাখুন)</label>
+            <input id="slug" placeholder="auto-from-title" />
+          </div>
+        </div>
+
+        <div class="grid grid-2" style="margin-top:12px;">
+          <div>
+            <label>Release Year</label>
+            <input id="releaseYear" type="number" value="2026" />
+          </div>
+          <div>
+            <label>View Count</label>
+            <input id="viewCount" type="number" value="0" />
+          </div>
+        </div>
+
+        <div style="margin-top:12px;">
+          <label>Description (English)</label>
+          <textarea id="description" placeholder="Short drama summary..."></textarea>
+        </div>
+        <div style="margin-top:12px;">
+          <label>Description (Bangla - Optional)</label>
+          <textarea id="descriptionBn" placeholder="বাংলা বিবরণ..."></textarea>
+        </div>
+
+        <div class="checks">
+          <label><input id="isFeatured" type="checkbox" /> Featured on Hero Banner</label>
+          <label><input id="isTrending" type="checkbox" /> Trending</label>
+        </div>
       </div>
-      <div id="episodes-container"></div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+          <strong>Initial Episodes (ইচ্ছা করলে শুধু ১ম এপিসোড দিয়ে শুরু করুন)</strong>
+          <button type="button" class="btn-primary" id="add-ep">+ Add Episode</button>
+        </div>
+        <div id="episodes-container"></div>
+      </div>
+
+      <div class="card">
+        <div class="actions" style="margin-top:0;">
+          <button type="button" class="btn-green" id="generate-btn">Generate &amp; Copy Full Drama Code</button>
+        </div>
+      </div>
     </div>
 
+    <!-- ============ SHARED OUTPUT ============ -->
     <div class="card">
-      <div class="actions">
-        <button type="button" class="btn-green" id="generate-btn">Generate &amp; Copy Blogger HTML Code</button>
-      </div>
-      <p class="toast" id="toast">কোড কপি হয়ে গেছে! এখন Blogger → New Post → HTML View এ পেস্ট করুন।</p>
-      <label style="margin-top:14px;">Generated Blogger HTML Post Code:</label>
+      <p class="toast" id="toast"></p>
+      <div class="slug-badge" id="saved-slug-note"></div>
+      <label style="margin-top:8px;">Generated Blogger HTML Post Code:</label>
       <textarea id="output" readonly placeholder="এখানে রেডি HTML কোড দেখাবে..."></textarea>
     </div>
   </div>
 
   <script>
-    const episodes = [
-      { episodeNumber: 1, title: '', titleBn: '', durationSeconds: 0, isFree: true, embedUrl: '', youtubeUrl: '', adDirectLink: '' }
-    ];
+    const SLUGS_KEY = 'nf_gen_saved_slugs';
+    const NEXT_EP_KEY = 'nf_gen_next_ep_map';
 
     function slugify(str) {
       return String(str || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || ('drama-' + Date.now());
@@ -217,6 +352,159 @@
     function escAttr(s) {
       return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
+
+    function extractEmbedSrc(raw) {
+      let embedVal = String(raw || '').trim();
+      if (/<iframe/i.test(embedVal)) {
+        const m = embedVal.match(/src\s*=\s*["']([^"']+)["']/i);
+        if (m && m[1]) embedVal = m[1].replace(/&amp;/gi, '&').trim();
+      }
+      return embedVal;
+    }
+
+    function toSafeJson(data) {
+      return JSON.stringify(data)
+        .replace(/&/g, '\\u0026')
+        .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e');
+    }
+
+    function getSavedSlugs() {
+      const defaults = ['supreme-master', 'cute-baby-assists'];
+      try {
+        const stored = JSON.parse(localStorage.getItem(SLUGS_KEY) || '[]');
+        if (Array.isArray(stored)) {
+          return Array.from(new Set([...stored, ...defaults])).filter(Boolean).slice(0, 20);
+        }
+      } catch (e) {}
+      return defaults;
+    }
+
+    function saveSlugAndNextEp(slug, nextEpNum) {
+      const clean = slugify(slug);
+      try {
+        const list = getSavedSlugs().filter((s) => s !== clean);
+        list.unshift(clean);
+        localStorage.setItem(SLUGS_KEY, JSON.stringify(list.slice(0, 20)));
+        if (nextEpNum) {
+          const map = JSON.parse(localStorage.getItem(NEXT_EP_KEY) || '{}');
+          map[clean] = nextEpNum;
+          localStorage.setItem(NEXT_EP_KEY, JSON.stringify(map));
+        }
+      } catch (e) {}
+      renderSlugChips();
+    }
+
+    function getNextEpForSlug(slug) {
+      const clean = slugify(slug);
+      try {
+        const map = JSON.parse(localStorage.getItem(NEXT_EP_KEY) || '{}');
+        if (map[clean]) return Number(map[clean]);
+      } catch (e) {}
+      if (clean === 'supreme-master') return 6;
+      if (clean === 'cute-baby-assists') return 2;
+      return 1;
+    }
+
+    function renderSlugChips() {
+      const box = document.getElementById('se-slug-chips');
+      const current = document.getElementById('se-slug').value.trim().toLowerCase();
+      const slugs = getSavedSlugs();
+      box.innerHTML = slugs.map((s) =>
+        `<button type="button" class="chip${current === s ? ' selected' : ''}" data-pick-slug="${escAttr(s)}">${escAttr(s)}</button>`
+      ).join('');
+      box.querySelectorAll('[data-pick-slug]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const picked = btn.getAttribute('data-pick-slug');
+          document.getElementById('se-slug').value = picked;
+          document.getElementById('se-num').value = String(getNextEpForSlug(picked));
+          renderSlugChips();
+        });
+      });
+    }
+
+    function showOutput(html, msg, note) {
+      const out = document.getElementById('output');
+      out.value = html;
+      out.select();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(html).catch(() => {});
+      }
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.style.display = 'block';
+      document.getElementById('saved-slug-note').textContent = note || '';
+    }
+
+    // Tabs
+    const tabSingle = document.getElementById('tab-single');
+    const tabDrama = document.getElementById('tab-drama');
+    const modeSingle = document.getElementById('mode-single');
+    const modeDrama = document.getElementById('mode-drama');
+
+    tabSingle.addEventListener('click', () => {
+      tabSingle.classList.add('active');
+      tabDrama.classList.remove('active');
+      modeSingle.classList.remove('hidden');
+      modeDrama.classList.add('hidden');
+      renderSlugChips();
+    });
+
+    tabDrama.addEventListener('click', () => {
+      tabDrama.classList.add('active');
+      tabSingle.classList.remove('active');
+      modeDrama.classList.remove('hidden');
+      modeSingle.classList.add('hidden');
+    });
+
+    // Mode 1: Single Episode Generator
+    document.getElementById('se-generate-btn').addEventListener('click', () => {
+      const rawSlug = document.getElementById('se-slug').value.trim();
+      const epNum = Math.max(1, Number(document.getElementById('se-num').value) || 1);
+      const embedVal = extractEmbedSrc(document.getElementById('se-embed').value);
+      const ytVal = document.getElementById('se-yt').value.trim();
+      if (!rawSlug) {
+        alert('Drama Slug দিন (যেমন: supreme-master)।');
+        return;
+      }
+      if (!embedVal && !ytVal) {
+        alert('Odysee Embed Code/URL অথবা YouTube URL দিন।');
+        return;
+      }
+      const cleanSlug = slugify(rawSlug);
+      const epTitle = document.getElementById('se-title').value.trim() || ('Episode ' + String(epNum).padStart(2, '0'));
+      const epData = {
+        dramaSlug: cleanSlug,
+        episodeNumber: epNum,
+        title: epTitle,
+        titleBn: '',
+        durationSeconds: Math.max(0, Number(document.getElementById('se-dur').value) || 0),
+        isFree: document.getElementById('se-free').checked,
+        embedUrl: embedVal,
+        youtubeUrl: ytVal,
+        adDirectLink: document.getElementById('se-ad').value.trim()
+      };
+      const html =
+        `<p>${escAttr(cleanSlug)} — ${escAttr(epTitle)}</p>\n` +
+        `<script type="application/json" class="nf-episode-data">${toSafeJson(epData)}<\/script>`;
+
+      saveSlugAndNextEp(cleanSlug, epNum + 1);
+      document.getElementById('se-num').value = String(epNum + 1);
+      document.getElementById('se-title').value = '';
+      document.getElementById('se-embed').value = '';
+      document.getElementById('se-yt').value = '';
+
+      showOutput(
+        html,
+        `Episode ${String(epNum).padStart(2, '0')} এর কোড কপি হয়েছে! Blogger → New Post → HTML View এ পেস্ট করে Publish দিন।`,
+        `Linked Drama Slug: ${cleanSlug} (পরের বারের জন্য Episode ${epNum + 1} রেডি)`
+      );
+    });
+
+    // Mode 2: Full Drama Generator
+    const episodes = [
+      { episodeNumber: 1, title: '', titleBn: '', durationSeconds: 0, isFree: true, embedUrl: '', youtubeUrl: '', adDirectLink: '' }
+    ];
 
     function renderEpisodes() {
       const box = document.getElementById('episodes-container');
@@ -242,7 +530,7 @@
           </div>
           <div class="grid grid-2" style="margin-top:10px;">
             <div>
-              <label>Odysee / Embed Code or URL (full &lt;iframe&gt; বা https://...)</label>
+              <label>Odysee / Embed Code বা URL (full &lt;iframe&gt; বা https://...)</label>
               <input data-i="${i}" data-k="embedUrl" value="${escAttr(ep.embedUrl)}" placeholder="https://odysee.com/$/embed/... বা <iframe ...>" />
             </div>
             <div>
@@ -296,7 +584,17 @@
         alert('Drama Title এবং Poster URL অবশ্যই দিন।');
         return;
       }
-      const slug = document.getElementById('slug').value.trim() || slugify(title);
+      const slug = slugify(document.getElementById('slug').value.trim() || title);
+      const cleanEps = episodes.map((e) => ({
+        episodeNumber: Number(e.episodeNumber) || 1,
+        title: (e.title || (title + ' Episode ' + String(e.episodeNumber).padStart(2, '0'))).trim(),
+        titleBn: (e.titleBn || '').trim(),
+        durationSeconds: Number(e.durationSeconds) || 0,
+        isFree: Boolean(e.isFree),
+        embedUrl: extractEmbedSrc(e.embedUrl),
+        youtubeUrl: (e.youtubeUrl || '').trim(),
+        adDirectLink: (e.adDirectLink || '').trim()
+      }));
       const data = {
         id: 'drama_' + Date.now(),
         slug,
@@ -313,44 +611,28 @@
         viewCount: Number(document.getElementById('viewCount').value) || 0,
         isFeatured: document.getElementById('isFeatured').checked,
         isTrending: document.getElementById('isTrending').checked,
-        episodes: episodes.map((e) => {
-          let embedVal = String(e.embedUrl || '').trim();
-          if (/<iframe/i.test(embedVal)) {
-            const m = embedVal.match(/src\s*=\s*["']([^"']+)["']/i);
-            if (m && m[1]) embedVal = m[1].replace(/&amp;/gi, '&').trim();
-          }
-          return {
-            episodeNumber: Number(e.episodeNumber) || 1,
-            title: (e.title || (title + ' Episode ' + String(e.episodeNumber).padStart(2, '0'))).trim(),
-            titleBn: (e.titleBn || '').trim(),
-            durationSeconds: Number(e.durationSeconds) || 0,
-            isFree: Boolean(e.isFree),
-            embedUrl: embedVal,
-            youtubeUrl: (e.youtubeUrl || '').trim(),
-            adDirectLink: (e.adDirectLink || '').trim()
-          };
-        })
+        episodes: cleanEps
       };
 
-      const safeJson = JSON.stringify(data)
-        .replace(/&/g, '\\u0026')
-        .replace(/</g, '\\u003c')
-        .replace(/>/g, '\\u003e');
+      const maxEp = cleanEps.reduce((acc, e) => Math.max(acc, e.episodeNumber || 0), 0);
+      saveSlugAndNextEp(slug, maxEp + 1);
+
       const html =
         `<img src="${escAttr(data.posterUrl)}" alt="${escAttr(data.title)}" />\n` +
         `<p>${escAttr(data.description)}</p>\n` +
-        `<script type="application/json" class="nf-drama-data">${safeJson}<\/script>`;
+        `<script type="application/json" class="nf-drama-data">${toSafeJson(data)}<\/script>`;
 
-      const out = document.getElementById('output');
-      out.value = html;
-      out.select();
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(html).catch(() => {});
-      }
-      const toast = document.getElementById('toast');
-      toast.style.display = 'block';
+      showOutput(
+        html,
+        'নতুন ড্রামার কোড কপি হয়েছে! Blogger → New Post → HTML View এ পেস্ট করে Publish দিন।',
+        `Saved Drama Slug: ${slug} (পরের এপিসোডগুলো "Single Episode" ট্যাব দিয়ে খুব সহজে আপলোড করতে পারবেন)`
+      );
     });
 
+    // Init
+    document.getElementById('se-slug').value = 'supreme-master';
+    document.getElementById('se-num').value = String(getNextEpForSlug('supreme-master'));
+    renderSlugChips();
     renderEpisodes();
   </script>
 </body>
